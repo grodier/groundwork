@@ -57,10 +57,10 @@ fn surface_format(gpu: &Gpu) -> Result<vk::SurfaceFormatKHR> {
     let surfaces = khr::surface::Instance::new(&gpu.entry, &gpu.instance);
     let surface = gpu.surface.ok_or("no surface")?;
     let formats = unsafe { surfaces.get_physical_device_surface_formats(gpu.physical, surface)? };
-    // UNORM, like the screenshot, so both show the same colours.
+    // SRGB: the shader works in linear light and the hardware converts it for the screen.
     let preferred = formats
         .iter()
-        .find(|f| f.format == vk::Format::B8G8R8A8_UNORM || f.format == vk::Format::R8G8B8A8_UNORM);
+        .find(|f| f.format == vk::Format::B8G8R8A8_SRGB || f.format == vk::Format::R8G8B8A8_SRGB);
     Ok(*preferred
         .or(formats.first())
         .ok_or("surface has no formats")?)

@@ -229,7 +229,7 @@ impl<'g> Renderer<'g> {
 
             let sky = vk::ClearValue {
                 color: vk::ClearColorValue {
-                    float32: [0.45, 0.65, 0.85, 1.0],
+                    float32: [0.17, 0.38, 0.69, 1.0],
                 },
             };
             let far = vk::ClearValue {
@@ -278,11 +278,11 @@ impl<'g> Renderer<'g> {
             let projection = rh::proj::vulkan::perspective(fov, aspect, 0.1, 100.0);
             let view = rh::view::look_at_mat4(vec3(0.0, 2.5, 5.0), vec3(0.0, 0.4, 0.0), Vec3::Y);
             let camera = projection * view;
-            let green = [0.25, 0.5, 0.2];
+            let green = [0.05, 0.21, 0.03];
             self.draw(cmd, GROUND, camera, Mat4::IDENTITY, green);
 
             let spin = Mat4::from_rotation_y(t * 0.6);
-            self.draw(cmd, CUBE, camera, spin, [0.95, 0.55, 0.15]);
+            self.draw(cmd, CUBE, camera, spin, [0.89, 0.26, 0.02]);
 
             // Read right to left: centre the cube on the origin, shrink it, spin it,
             // then carry it out to its place on a circle round the big cube.
@@ -292,7 +292,7 @@ impl<'g> Renderer<'g> {
                 * Mat4::from_rotation_y(t * 2.0)
                 * Mat4::from_scale(Vec3::splat(0.4))
                 * Mat4::from_translation(-centre);
-            self.draw(cmd, CUBE, camera, small, [0.2, 0.4, 0.95]);
+            self.draw(cmd, CUBE, camera, small, [0.03, 0.13, 0.89]);
 
             device.cmd_end_rendering(cmd);
         }

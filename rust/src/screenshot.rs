@@ -9,7 +9,7 @@ const SIZE: vk::Extent2D = vk::Extent2D {
     width: 1280,
     height: 720,
 };
-const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
+const FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 
 pub fn save(path: &str) -> Result<()> {
     let gpu = Gpu::new(None)?;
