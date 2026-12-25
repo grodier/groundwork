@@ -5,6 +5,8 @@ use ash::vk;
 use glam::camera::rh;
 use glam::{Mat4, Vec3, vec3};
 use std::io::Cursor;
+use std::mem::offset_of;
+use std::ops::Range;
 
 pub const DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
 
@@ -15,6 +17,14 @@ const SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cube.spv"));
 struct PushData {
     mvp: [f32; 16],
     color: [f32; 4],
+    to_light: [f32; 4],
+}
+
+/// Matches the inputs of `vertexMain`.
+#[repr(C)]
+struct Vertex {
+    position: Vec3,
+    normal: Vec3,
 }
 
 // `'g` says a Renderer cannot outlive the Gpu it was made from; the compiler checks it.
@@ -25,11 +35,17 @@ pub struct Renderer<'g> {
     vertices: Buffer,
 }
 
-const VERTICES_PER_FACE: u32 = 6;
+// Where each shape sits in the vertex buffer.
+const GROUND: Range<u32> = 0..6;
+const CUBE: Range<u32> = 6..42;
 
 /// Two triangles for each face: the ground first, then the six sides of the cube.
-fn geometry() -> Vec<Vec3> {
-    let quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| [a, b, c, a, c, d];
+fn geometry() -> Vec<Vertex> {
+    // Corners go anticlockwise seen from the front, so the cross product points outwards.
+    let quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| {
+        let normal = (b - a).cross(c - a).normalize();
+        [a, b, c, a, c, d].map(|position| Vertex { position, normal })
+    };
     let mut v = Vec::new();
 
     let g = 3.0;
@@ -97,11 +113,18 @@ impl<'g> Renderer<'g> {
             ];
 
             let bindings = [vk::VertexInputBindingDescription::default()
-                .stride(size_of::<Vec3>() as u32)
+                .stride(size_of::<Vertex>() as u32)
                 .input_rate(vk::VertexInputRate::VERTEX)];
-            let attributes =
-                [vk::VertexInputAttributeDescription::default()
-                    .format(vk::Format::R32G32B32_SFLOAT)];
+            let attribute = |location, offset| {
+                vk::VertexInputAttributeDescription::default()
+                    .location(location)
+                    .format(vk::Format::R32G32B32_SFLOAT)
+                    .offset(offset as u32)
+            };
+            let attributes = [
+                attribute(0, offset_of!(Vertex, position)),
+                attribute(1, offset_of!(Vertex, normal)),
+            ];
             let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
                 .vertex_binding_descriptions(&bindings)
                 .vertex_attribute_descriptions(&attributes);
@@ -255,32 +278,43 @@ impl<'g> Renderer<'g> {
             let projection = rh::proj::vulkan::perspective(fov, aspect, 0.1, 100.0);
             let view = rh::view::look_at_mat4(vec3(0.0, 2.5, 5.0), vec3(0.0, 0.4, 0.0), Vec3::Y);
             let camera = projection * view;
-            let spin = Mat4::from_rotation_y(t * 0.6);
-
-            // The shader has one flat colour per draw, so each face is its own draw;
-            // different shades are what make the cube read as a cube.
             let green = [0.25, 0.5, 0.2];
-            self.draw_face(cmd, 0, camera, green, 1.0);
-            let orange = [0.95, 0.55, 0.15];
-            for (i, shade) in [1.0, 0.3, 0.8, 0.5, 0.65, 0.4].into_iter().enumerate() {
-                self.draw_face(cmd, 1 + i as u32, camera * spin, orange, shade);
-            }
+            self.draw(cmd, GROUND, camera, Mat4::IDENTITY, green);
+
+            let spin = Mat4::from_rotation_y(t * 0.6);
+            self.draw(cmd, CUBE, camera, spin, [0.95, 0.55, 0.15]);
+
+            // Read right to left: centre the cube on the origin, shrink it, spin it,
+            // then carry it out to its place on a circle round the big cube.
+            let centre = vec3(0.0, 0.5, 0.0);
+            let orbit = Mat4::from_rotation_y(-t).transform_vector3(vec3(1.3, 0.0, 0.0));
+            let small = Mat4::from_translation(centre + orbit)
+                * Mat4::from_rotation_y(t * 2.0)
+                * Mat4::from_scale(Vec3::splat(0.4))
+                * Mat4::from_translation(-centre);
+            self.draw(cmd, CUBE, camera, small, [0.2, 0.4, 0.95]);
 
             device.cmd_end_rendering(cmd);
         }
     }
 
-    unsafe fn draw_face(
+    /// `model` may only rotate, move and scale evenly, or the lighting comes out wrong.
+    unsafe fn draw(
         &self,
         cmd: vk::CommandBuffer,
-        face: u32,
-        mvp: Mat4,
+        vertices: Range<u32>,
+        camera: Mat4,
+        model: Mat4,
         rgb: [f32; 3],
-        shade: f32,
     ) {
+        // Rather than turning every normal into world space, turn the light into the
+        // model's space. It also keeps the push constants under the guaranteed 128 bytes.
+        let to_light = vec3(0.6, 0.8, 0.5).normalize();
+        let to_light = model.inverse().transform_vector3(to_light).normalize();
         let data = PushData {
-            mvp: mvp.to_cols_array(),
-            color: [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1.0],
+            mvp: (camera * model).to_cols_array(),
+            color: [rgb[0], rgb[1], rgb[2], 1.0],
+            to_light: to_light.extend(0.0).to_array(),
         };
         unsafe {
             // ash takes push constants as raw bytes.
@@ -293,9 +327,8 @@ impl<'g> Renderer<'g> {
                 0,
                 bytes,
             );
-            self.gpu
-                .device
-                .cmd_draw(cmd, VERTICES_PER_FACE, 1, face * VERTICES_PER_FACE, 0);
+            let count = vertices.end - vertices.start;
+            self.gpu.device.cmd_draw(cmd, count, 1, vertices.start, 0);
         }
     }
 }

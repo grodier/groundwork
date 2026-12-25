@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -60,6 +61,14 @@ static Mat4 rotateY(float angle) {
     return {c, 0, -s, 0,  0, 1, 0, 0,  s, 0, c, 0,  0, 0, 0, 1};
 }
 
+static Mat4 translate(Vec3 v) {
+    return {1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  v.x, v.y, v.z, 1};
+}
+
+static Mat4 scale(float s) {
+    return {s, 0, 0, 0,  0, s, 0, 0,  0, 0, s, 0,  0, 0, 0, 1};
+}
+
 static Mat4 lookAt(Vec3 eye, Vec3 target) {
     Vec3 f = normalize(target - eye);
     Vec3 s = normalize(cross(f, {0, 1, 0}));
@@ -77,37 +86,62 @@ static Mat4 perspective(float fovY, float aspect, float nearZ, float farZ) {
 
 // ---------------------------------------------------------------- Scene
 
-// Two triangles per face. The first face is the ground, the other six are the cube.
-static const Vec3 vertices[] = {
-    // ground
-    {-2.5f, 0, -2.5f}, {-2.5f, 0, 2.5f}, {2.5f, 0, 2.5f},
-    {-2.5f, 0, -2.5f}, {2.5f, 0, 2.5f}, {2.5f, 0, -2.5f},
-    // +x
-    {.5f, 0, -.5f}, {.5f, 1, -.5f}, {.5f, 1, .5f}, {.5f, 0, -.5f}, {.5f, 1, .5f}, {.5f, 0, .5f},
-    // -x
-    {-.5f, 0, -.5f}, {-.5f, 0, .5f}, {-.5f, 1, .5f}, {-.5f, 0, -.5f}, {-.5f, 1, .5f}, {-.5f, 1, -.5f},
-    // top
-    {-.5f, 1, -.5f}, {-.5f, 1, .5f}, {.5f, 1, .5f}, {-.5f, 1, -.5f}, {.5f, 1, .5f}, {.5f, 1, -.5f},
-    // bottom
-    {-.5f, 0, -.5f}, {.5f, 0, -.5f}, {.5f, 0, .5f}, {-.5f, 0, -.5f}, {.5f, 0, .5f}, {-.5f, 0, .5f},
-    // +z
-    {-.5f, 0, .5f}, {.5f, 0, .5f}, {.5f, 1, .5f}, {-.5f, 0, .5f}, {.5f, 1, .5f}, {-.5f, 1, .5f},
-    // -z
-    {-.5f, 0, -.5f}, {-.5f, 1, -.5f}, {.5f, 1, -.5f}, {-.5f, 0, -.5f}, {.5f, 1, -.5f}, {.5f, 0, -.5f},
+struct Vertex {
+    Vec3 position;
+    Vec3 normal;  // the direction the face points
 };
 
-// One colour per face. The cube's faces are shaded differently so its shape shows.
-static const float faceColors[7][4] = {
-    {0.10f, 0.30f, 0.12f, 1},  // ground
-    {0.80f, 0.30f, 0.05f, 1}, {0.70f, 0.26f, 0.04f, 1}, {1.00f, 0.50f, 0.10f, 1},
-    {0.20f, 0.07f, 0.01f, 1}, {0.35f, 0.12f, 0.02f, 1}, {0.25f, 0.09f, 0.01f, 1},
+struct Face {
+    Vec3 normal;
+    Vec3 corners[4];  // in order around the face
 };
+
+// The ground, then the six faces of a cube 1 unit wide standing on y = 0.
+static const Face faces[] = {
+    {{0, 1, 0}, {{-2.5f, 0, -2.5f}, {-2.5f, 0, 2.5f}, {2.5f, 0, 2.5f}, {2.5f, 0, -2.5f}}},
+    {{1, 0, 0}, {{.5f, 0, -.5f}, {.5f, 1, -.5f}, {.5f, 1, .5f}, {.5f, 0, .5f}}},
+    {{-1, 0, 0}, {{-.5f, 0, -.5f}, {-.5f, 0, .5f}, {-.5f, 1, .5f}, {-.5f, 1, -.5f}}},
+    {{0, 1, 0}, {{-.5f, 1, -.5f}, {-.5f, 1, .5f}, {.5f, 1, .5f}, {.5f, 1, -.5f}}},
+    {{0, -1, 0}, {{-.5f, 0, -.5f}, {.5f, 0, -.5f}, {.5f, 0, .5f}, {-.5f, 0, .5f}}},
+    {{0, 0, 1}, {{-.5f, 0, .5f}, {.5f, 0, .5f}, {.5f, 1, .5f}, {-.5f, 1, .5f}}},
+    {{0, 0, -1}, {{-.5f, 0, -.5f}, {-.5f, 1, -.5f}, {.5f, 1, -.5f}, {.5f, 0, -.5f}}},
+};
+
+static const uint32_t groundVertexCount = 6;
+static const uint32_t cubeVertexCount = 36;
+
+// Two triangles per face.
+static std::vector<Vertex> buildVertices() {
+    std::vector<Vertex> vertices;
+    for (const Face& face : faces)
+        for (int corner : {0, 1, 2, 0, 2, 3})
+            vertices.push_back({face.corners[corner], face.normal});
+    return vertices;
+}
 
 // Must match PushData in cube.slang.
 struct PushData {
     Mat4 mvp;
     float color[4];
+    float toLight[4];
 };
+
+// Draws one mesh from the vertex buffer. `model` places it in the world: it may only
+// move, rotate and scale evenly, or the lighting comes out wrong.
+static void drawMesh(VkCommandBuffer cmd, VkPipelineLayout layout, const Mat4& viewProjection,
+                     const Mat4& model, Vec3 color, uint32_t firstVertex, uint32_t vertexCount) {
+    const Vec3 toLight = normalize({-0.7f, 0.7f, 0.4f});  // one light, up and to the left
+    // Turn the light the opposite way to the model: dot it with the model's x, y and z axes.
+    Vec3 local = normalize({dot({model[0], model[1], model[2]}, toLight),
+                            dot({model[4], model[5], model[6]}, toLight),
+                            dot({model[8], model[9], model[10]}, toLight)});
+    PushData push{viewProjection * model,
+                  {color.x, color.y, color.z, 1},
+                  {local.x, local.y, local.z, 0}};
+    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof push, &push);
+    vkCmdDraw(cmd, vertexCount, 1, firstVertex, 0);
+}
 
 // ---------------------------------------------------------------- Vulkan setup
 
@@ -431,14 +465,17 @@ static Pipeline createPipeline(const Gpu& gpu, VkFormat colorFormat) {
          .module = shader,
          .pName = "fragmentMain"},
     };
-    VkVertexInputBindingDescription binding{0, sizeof(Vec3), VK_VERTEX_INPUT_RATE_VERTEX};
-    VkVertexInputAttributeDescription position{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+    VkVertexInputBindingDescription binding{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+    VkVertexInputAttributeDescription attributes[] = {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
+        {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
+    };
     VkPipelineVertexInputStateCreateInfo vertexInput{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .vertexBindingDescriptionCount = 1,
         .pVertexBindingDescriptions = &binding,
-        .vertexAttributeDescriptionCount = 1,
-        .pVertexAttributeDescriptions = &position,
+        .vertexAttributeDescriptionCount = 2,
+        .pVertexAttributeDescriptions = attributes,
     };
     VkPipelineInputAssemblyStateCreateInfo assembly{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -594,17 +631,17 @@ static void recordScene(VkCommandBuffer cmd, const Pipeline& pipeline, const Buf
     float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
     Mat4 viewProjection = perspective(0.8f, aspect, 0.1f, 100.0f) *
                           lookAt({0, 3.0f, 5.5f}, {0, 0.3f, 0});
-    Mat4 spinning = viewProjection * rotateY(t * 0.6f);
 
-    for (int face = 0; face < 7; face++) {
-        PushData push;
-        push.mvp = face == 0 ? viewProjection : spinning;  // the ground stays still
-        std::memcpy(push.color, faceColors[face], sizeof push.color);
-        vkCmdPushConstants(cmd, pipeline.layout,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof push, &push);
-        vkCmdDraw(cmd, 6, 1, face * 6, 0);
-    }
+    drawMesh(cmd, pipeline.layout, viewProjection, scale(1), {0.15f, 0.42f, 0.17f},
+             0, groundVertexCount);
+    drawMesh(cmd, pipeline.layout, viewProjection, rotateY(t * 0.6f), {0.90f, 0.35f, 0.05f},
+             groundVertexCount, cubeVertexCount);
+    // The small cube circles the big one and spins on its own axis.
+    float orbit = t * 0.7f;
+    Mat4 small = translate({1.4f * std::cos(orbit), 0, 1.4f * std::sin(orbit)}) *
+                 rotateY(t * 2.0f) * scale(0.4f);
+    drawMesh(cmd, pipeline.layout, viewProjection, small, {0.03f, 0.12f, 0.85f},
+             groundVertexCount, cubeVertexCount);
 
     vkCmdEndRendering(cmd);
 }
@@ -960,10 +997,12 @@ int main(int argc, char** argv) {
         fail("SDL_Vulkan_CreateSurface");
     createDevice(gpu);
 
-    Buffer vertexBuffer = createBuffer(gpu, sizeof vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    std::vector<Vertex> vertices = buildVertices();
+    VkDeviceSize vertexBytes = vertices.size() * sizeof(Vertex);
+    Buffer vertexBuffer = createBuffer(gpu, vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     void* mapped = nullptr;
-    VK_CHECK(vkMapMemory(gpu.device, vertexBuffer.memory, 0, sizeof vertices, 0, &mapped));
-    std::memcpy(mapped, vertices, sizeof vertices);
+    VK_CHECK(vkMapMemory(gpu.device, vertexBuffer.memory, 0, vertexBytes, 0, &mapped));
+    std::memcpy(mapped, vertices.data(), vertexBytes);
     vkUnmapMemory(gpu.device, vertexBuffer.memory);
 
     if (screenshotPath) screenshot(gpu, vertexBuffer, screenshotPath);

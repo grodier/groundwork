@@ -11,7 +11,7 @@ find_package(Vulkan REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_program(SLANGC slangc HINTS $ENV{VULKAN_SDK}/bin REQUIRED)
 
-set(SHADER ${CMAKE_CURRENT_SOURCE_DIR}/../shared/cube.slang)
+set(SHADER ${CMAKE_CURRENT_SOURCE_DIR}/cube.slang)
 set(SPIRV ${CMAKE_CURRENT_BINARY_DIR}/cube.spv)
 add_custom_command(
     OUTPUT ${SPIRV}

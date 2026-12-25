@@ -1,8 +1,8 @@
-// Compiles the shared shader to SPIR-V so the program can embed it.
+// Compiles the shader to SPIR-V so the program can embed it.
 use std::{env, path::PathBuf, process::Command};
 
 fn main() {
-    let shader = "../shared/cube.slang";
+    let shader = "cube.slang";
     println!("cargo:rerun-if-changed={shader}");
     println!("cargo:rerun-if-env-changed=SLANGC");
     println!("cargo:rerun-if-env-changed=VULKAN_SDK");
