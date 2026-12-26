@@ -32,7 +32,11 @@ fn main() -> ExitCode {
 }
 
 fn picture(file: &str, width: u32, height: u32) -> ExitCode {
-    match render::save_picture(Path::new(file), width, height) {
+    let saved = render::draw_picture(width, height).and_then(|picture| {
+        tools::save_png(Path::new(file), width, height, &picture.rgba_pixels)?;
+        Ok(picture.driver)
+    });
+    match saved {
         Ok(driver) => {
             println!("Drew {file} with {driver}");
             ExitCode::SUCCESS

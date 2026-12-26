@@ -9,3 +9,4 @@ workspace = true
 
 [dependencies]
 render.path = "../render"
+tools.path = "../tools"

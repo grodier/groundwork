@@ -1,6 +1,6 @@
 mod gpu;
 
-use std::{error::Error, fs, path::Path, slice};
+use std::{error::Error, slice};
 
 use ash::vk;
 
@@ -17,21 +17,19 @@ const WHOLE_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     layer_count: 1,
 };
 
-/// Returns the name of the graphics driver.
-///
-/// Debug builds check every Vulkan call and return an error if one is wrong.
-pub fn save_picture(path: &Path, width: u32, height: u32) -> Result<String> {
-    let (driver, pixels) = with_gpu(|gpu| Ok((gpu.driver.clone(), draw_sky(gpu, width, height)?)))?;
+pub struct Picture {
+    pub rgba_pixels: Vec<u8>,
+    pub driver: String,
+}
 
-    let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&pixels)?;
-    writer.finish()?;
-    fs::write(path, file).map_err(|error| format!("Couldn't save {}: {error}", path.display()))?;
-    Ok(driver)
+/// Debug builds check every Vulkan call and return an error if one is wrong.
+pub fn draw_picture(width: u32, height: u32) -> Result<Picture> {
+    with_gpu(|gpu| {
+        Ok(Picture {
+            rgba_pixels: draw_sky(gpu, width, height)?,
+            driver: gpu.driver.clone(),
+        })
+    })
 }
 
 fn draw_sky(gpu: &Gpu, width: u32, height: u32) -> Result<Vec<u8>> {

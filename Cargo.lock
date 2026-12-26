@@ -70,6 +70,7 @@ name = "groundwork"
 version = "0.1.0"
 dependencies = [
  "render",
+ "tools",
 ]
 
 [[package]]
@@ -150,7 +151,6 @@ name = "render"
 version = "0.1.0"
 dependencies = [
  "ash",
- "png",
 ]
 
 [[package]]
@@ -210,6 +210,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tools"
+version = "0.1.0"
+dependencies = [
+ "png",
 ]
 
 [[package]]
