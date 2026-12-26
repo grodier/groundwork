@@ -27,3 +27,5 @@ Write for a busy reader on a phone. Lead with the outcome. Every sentence tells 
 something they lack; cut the rest. Plain words over jargon; name the thing, not its category.
 Skip what the diff, CI or the code already shows. Comments only on public API, and only to
 say why. For PRs, issues, docs and explanations, load the `plain-language` skill.
+
+Never put Claude session links in commits, PRs or issues: the repo is public.
