@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# `forbid` can't be switched back off inside a part; `deny` can.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Parts that may leave the shared lints above and use `unsafe`.
+[workspace.metadata]
+unsafe-parts = []
+
+# Which parts may use each borrowed library. "*" means every part.
+[workspace.metadata.libraries]
+ash = ["render"]
+egui = ["render", "tools"]
+egui-ash-renderer = ["render"]
+getrandom = ["world"]
+glam = ["*"]
+gltf = ["models"]
+gpu-allocator = ["render"]
+notify = ["app"]
+sdl3 = ["app"]
+serde = ["world"]
+serde_json = ["world", "part-rules"]
+toml = ["part-rules"]

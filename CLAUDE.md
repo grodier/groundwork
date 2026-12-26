@@ -7,6 +7,8 @@ An original open-world game and the engine built alongside it. Block 1 (#2) is p
 - Skills: `/discover`, `/plan`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them)
 - Tracker: GitHub issues (grodier/groundwork)
 - Knowledge: `GLOSSARY.md` and `adr/`
+- Check: `./check.sh`, which every PR also runs
+- Tiers: `tier:auto`, `tier:glance`, `tier:review`
 
 ### Design
 

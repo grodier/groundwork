@@ -10,4 +10,4 @@ What our words mean. Use them in issues, code and commands.
 | Model | A form made in a tool such as Blender and loaded from a file | shape | not in code yet |
 | Viewpoint | A named position and direction to look from | camera | not in code yet |
 | Picture | An image of a place drawn without opening a window | screenshot | not in code yet |
-| Part | A piece of the engine with one job. Each borrowed library stays inside one part | module, layer | not in code yet |
+| Part | A piece of the engine with one job. Each borrowed library stays inside one part | module, layer | one crate in `crates/` |
