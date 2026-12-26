@@ -16,16 +16,16 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments[..] {
-        [] | ["-h" | "--help"] => println!("{HELP}"),
-        ["-V" | "--version"] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
+        [] | ["-h" | "--help", ..] | ["picture", "-h" | "--help"] => println!("{HELP}"),
+        ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
         ["picture", file] if !file.starts_with('-') => return picture(file, 1280, 720),
-        ["picture", file, "--size", size] | ["picture", "--size", size, file] => {
+        ["picture", file, "--size", size] if !file.starts_with('-') => {
             let Some((width, height)) = parse_size(size) else {
                 return usage_error(&format!("Not a size: {size}"));
             };
             return picture(file, width, height);
         }
-        ["picture", ..] => return usage_error("`picture` needs one file to save to"),
+        ["picture", ..] => return usage_error("`picture` needs a file to save to"),
         [argument, ..] => return usage_error(&format!("Unknown argument: {argument}")),
     }
     ExitCode::SUCCESS

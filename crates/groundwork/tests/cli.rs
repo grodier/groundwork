@@ -12,7 +12,13 @@ fn groundwork(arguments: &[&str]) -> Output {
 
 #[test]
 fn prints_help() {
-    for arguments in [&["--help"][..], &["-h"], &[]] {
+    for arguments in [
+        &["--help"][..],
+        &["-h"],
+        &[],
+        &["--help", "picture"],
+        &["picture", "--help"],
+    ] {
         let output = groundwork(arguments);
         assert!(output.status.success());
         let text = String::from_utf8(output.stdout).unwrap();
@@ -45,6 +51,7 @@ fn draws_a_picture() {
         ("small.png", &["--size", "64x36"], [64, 36]),
     ] {
         let file = format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = fs::remove_file(&file);
         let output = groundwork(&[&["picture", &file], size].concat());
         assert!(output.status.success(), "{output:?}");
         let text = String::from_utf8(output.stdout).unwrap();
@@ -57,10 +64,10 @@ fn draws_a_picture() {
 #[test]
 fn rejects_a_picture_it_cannot_understand() {
     for (arguments, problem) in [
-        (&["picture"][..], "`picture` needs one file to save to"),
+        (&["picture"][..], "`picture` needs a file to save to"),
         (
-            &["picture", "--help"],
-            "`picture` needs one file to save to",
+            &["picture", "--fast", "--size", "64x36"],
+            "`picture` needs a file to save to",
         ),
         (&["picture", "a.png", "--size", "big"], "Not a size: big"),
     ] {
@@ -73,14 +80,25 @@ fn rejects_a_picture_it_cannot_understand() {
 
 #[test]
 fn a_missing_vulkan_part_is_an_error() {
-    for (variable, problem) in [
-        ("VK_LAYER_PATH", "The Vulkan validation layer is missing"),
-        ("VK_DRIVER_FILES", "graphics driver"),
+    let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
+    for (variable, path, problem) in [
+        (
+            "VK_LAYER_PATH",
+            "/nowhere",
+            "The Vulkan validation layer is missing",
+        ),
+        ("VK_DRIVER_FILES", "/nowhere", "graphics driver"),
+        (
+            "VK_DRIVER_FILES",
+            driver_for_another_chip,
+            "graphics driver",
+        ),
     ] {
-        let file = format!("{}/{variable}.png", env!("CARGO_TARGET_TMPDIR"));
+        let file = format!("{}/missing.png", env!("CARGO_TARGET_TMPDIR"));
+        let _ = fs::remove_file(&file);
         let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
             .args(["picture", &file])
-            .env(variable, "/nowhere")
+            .env(variable, path)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(1));

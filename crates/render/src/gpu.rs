@@ -1,17 +1,9 @@
-use std::{
-    ffi::{CStr, c_void},
-    sync::Mutex,
-};
+use std::{ffi::c_void, sync::Mutex};
 
 use ash::{ext, vk};
 
 use crate::Result;
 
-const VALIDATION_LAYERS: &[&CStr] = if cfg!(debug_assertions) {
-    &[c"VK_LAYER_KHRONOS_validation"]
-} else {
-    &[]
-};
 const VULKAN_LIBRARY: &str = if cfg!(target_os = "macos") {
     "/usr/local/lib/libvulkan.dylib"
 } else {
@@ -19,9 +11,9 @@ const VULKAN_LIBRARY: &str = if cfg!(target_os = "macos") {
 };
 const NO_DRIVER: &str = if cfg!(target_os = "macos") {
     "The KosmicKrisp graphics driver is missing. It needs an Apple chip and macOS 26 or later. \
-     Run ./setup.sh to see how to install it."
+     Run ./setup.sh to fix this."
 } else {
-    "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to install one."
+    "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this."
 };
 
 pub struct Gpu<'a> {
@@ -32,8 +24,6 @@ pub struct Gpu<'a> {
     pub driver: String,
 }
 
-/// Starts Vulkan, does the work and shuts Vulkan down. Validation messages are checked last, so a
-/// mistake in shutting down is an error too.
 pub fn with_gpu<T>(work: impl FnOnce(&Gpu) -> Result<T>) -> Result<T> {
     let messages = Mutex::new(Vec::new());
     let result = with_instance(&messages, work);
@@ -51,10 +41,11 @@ fn with_instance<T>(
     messages: &Mutex<Vec<String>>,
     work: impl FnOnce(&Gpu) -> Result<T>,
 ) -> Result<T> {
-    let layers: Vec<_> = VALIDATION_LAYERS
-        .iter()
-        .map(|layer| layer.as_ptr())
-        .collect();
+    let layers: &[_] = if cfg!(debug_assertions) {
+        &[c"VK_LAYER_KHRONOS_validation".as_ptr()]
+    } else {
+        &[]
+    };
     let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
     let mut listener = vk::DebugUtilsMessengerCreateInfoEXT::default()
         .message_severity(
@@ -67,24 +58,18 @@ fn with_instance<T>(
 
     unsafe {
         let entry = ash::Entry::load_from(VULKAN_LIBRARY).map_err(|error| {
-            format!("Vulkan isn't installed. Run ./setup.sh to install it. ({error})")
+            format!("Vulkan isn't installed. Run ./setup.sh to fix this. ({error})")
         })?;
         let instance = entry
             .create_instance(
                 &vk::InstanceCreateInfo::default()
                     .application_info(&app)
-                    .enabled_layer_names(&layers)
+                    .enabled_layer_names(layers)
                     .enabled_extension_names(&[ext::debug_utils::NAME.as_ptr()])
                     .push_next(&mut listener),
                 None,
             )
-            .map_err(|error| match error {
-                vk::Result::ERROR_LAYER_NOT_PRESENT => {
-                    "The Vulkan validation layer is missing. Run ./setup.sh to install it.".into()
-                }
-                vk::Result::ERROR_INCOMPATIBLE_DRIVER => NO_DRIVER.into(),
-                error => format!("Vulkan didn't start: {error}"),
-            })?;
+            .map_err(start_problem)?;
         let debug = ext::debug_utils::Instance::new(&entry, &instance);
         let messenger = debug.create_debug_utils_messenger(&listener, None)?;
         let result = with_device(&instance, work);
@@ -97,7 +82,8 @@ fn with_instance<T>(
 fn with_device<T>(instance: &ash::Instance, work: impl FnOnce(&Gpu) -> Result<T>) -> Result<T> {
     unsafe {
         let (physical, queue_family, driver) = instance
-            .enumerate_physical_devices()?
+            .enumerate_physical_devices()
+            .map_err(start_problem)?
             .into_iter()
             .find_map(|physical| usable_driver(instance, physical))
             .ok_or(NO_DRIVER)?;
@@ -124,8 +110,7 @@ fn with_device<T>(instance: &ash::Instance, work: impl FnOnce(&Gpu) -> Result<T>
     }
 }
 
-/// The driver's name and a queue that can draw, if we can use this device.
-unsafe fn usable_driver(
+fn usable_driver(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
 ) -> Option<(vk::PhysicalDevice, u32, String)> {
@@ -155,6 +140,18 @@ unsafe fn usable_driver(
             .iter()
             .position(|family| family.queue_flags.contains(vk::QueueFlags::GRAPHICS))?;
         Some((physical, queue_family as u32, name))
+    }
+}
+
+fn start_problem(error: vk::Result) -> String {
+    match error {
+        vk::Result::ERROR_LAYER_NOT_PRESENT => {
+            "The Vulkan validation layer is missing. Run ./setup.sh to fix this.".into()
+        }
+        vk::Result::ERROR_INCOMPATIBLE_DRIVER | vk::Result::ERROR_INITIALIZATION_FAILED => {
+            NO_DRIVER.into()
+        }
+        error => format!("Vulkan didn't start: {error}"),
     }
 }
 
@@ -208,7 +205,6 @@ impl Gpu<'_> {
         }
     }
 
-    /// Runs commands on the graphics chip and waits until they finish.
     pub fn run_commands(&self, record: impl FnOnce(vk::CommandBuffer)) -> Result<()> {
         unsafe {
             let pool = self.device.create_command_pool(
@@ -250,8 +246,10 @@ mod tests {
     #[test]
     fn a_vulkan_mistake_is_an_error() {
         let result = with_gpu(|gpu| {
-            let never_destroyed = vk::FenceCreateInfo::default();
-            unsafe { gpu.device.create_fence(&never_destroyed, None)? };
+            let _never_destroyed = unsafe {
+                gpu.device
+                    .create_fence(&vk::FenceCreateInfo::default(), None)?
+            };
             Ok(())
         });
         let error = result.unwrap_err().to_string();

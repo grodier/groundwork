@@ -17,7 +17,7 @@ const WHOLE_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     layer_count: 1,
 };
 
-/// Draws the sky without a window, saves it as a PNG and returns the name of the graphics driver.
+/// Returns the name of the graphics driver.
 ///
 /// Debug builds check every Vulkan call and return an error if one is wrong.
 pub fn save_picture(path: &Path, width: u32, height: u32) -> Result<String> {

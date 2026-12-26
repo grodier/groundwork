@@ -1,10 +1,15 @@
-use std::{fs::File, io::BufReader, path::Path};
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    path::Path,
+};
 
 use render::save_picture;
 
 #[test]
 fn every_pixel_is_sky() {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sky.png");
+    let _ = fs::remove_file(&path);
     save_picture(&path, 64, 36).unwrap();
 
     let file = BufReader::new(File::open(path).unwrap());
@@ -21,6 +26,7 @@ fn every_pixel_is_sky() {
 #[test]
 fn rejects_a_size_the_driver_cannot_draw() {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("impossible.png");
+    let _ = fs::remove_file(&path);
     for (width, height) in [(0, 36), (64, 0), (u32::MAX, 36)] {
         let error = save_picture(&path, width, height).unwrap_err().to_string();
         assert!(
