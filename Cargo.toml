@@ -11,12 +11,10 @@ publish = false
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# Parts that may leave the shared lints above and use `unsafe`.
 [workspace.metadata]
 unsafe-parts = []
 
-# Which parts may use each borrowed library. "*" means every part.
-[workspace.metadata.libraries]
+[workspace.metadata.library-users]
 ash = ["render"]
 egui = ["render", "tools"]
 egui-ash-renderer = ["render"]
@@ -28,4 +26,3 @@ notify = ["app"]
 sdl3 = ["app"]
 serde = ["world"]
 serde_json = ["world", "part-rules"]
-toml = ["part-rules"]

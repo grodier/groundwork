@@ -4,33 +4,38 @@ use std::{
     process::{Command, Output},
 };
 
+const ROOT_MANIFEST: &str = r#"[workspace]
+members = ["world", "render"]
+resolver = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.metadata]
+unsafe-parts = ["render"]
+
+[workspace.metadata.library-users]
+ash = ["render"]
+egui = ["render", "tools"]
+glam = ["*"]
+"#;
 const SHARED_LINTS: &str = "[lints]\nworkspace = true\n";
 
-/// Checks a workspace holding `world` and `render`, each with the given lines in its Cargo.toml.
-fn check(test: &str, world: &str, render: &str) -> Output {
+fn check_world(test: &str, world_manifest_lines: &str) -> Output {
+    check_workspace(test, ROOT_MANIFEST, world_manifest_lines)
+}
+
+fn check_workspace(test: &str, root_manifest: &str, world_manifest_lines: &str) -> Output {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
     fs::create_dir_all(&root).unwrap();
-    fs::write(
-        root.join("Cargo.toml"),
-        r#"
-            [workspace]
-            members = ["world", "render"]
-            resolver = "3"
-
-            [workspace.lints.rust]
-            unsafe_code = "forbid"
-
-            [workspace.metadata]
-            unsafe-parts = ["render"]
-
-            [workspace.metadata.libraries]
-            ash = ["render"]
-            egui = ["render", "tools"]
-            glam = ["*"]
-        "#,
-    )
-    .unwrap();
-    for (name, lines) in [("world", world), ("render", render)] {
+    fs::write(root.join("Cargo.toml"), root_manifest).unwrap();
+    for (name, lines) in [
+        ("world", world_manifest_lines),
+        (
+            "render",
+            "[dependencies]\nash = \"0.38\"\negui = \"0.33\"\nglam = \"0.30\"\nworld.path = \"../world\"",
+        ),
+    ] {
         fs::create_dir_all(root.join(name).join("src")).unwrap();
         fs::write(root.join(name).join("src/lib.rs"), "").unwrap();
         fs::write(
@@ -54,10 +59,9 @@ fn assert_rejected(output: &Output, message: &str) {
 
 #[test]
 fn accepts_parts_that_keep_the_rules() {
-    let output = check(
+    let output = check_world(
         "accepts",
         &format!("{SHARED_LINTS}[dependencies]\nglam = \"0.30\""),
-        "[dependencies]\nash = \"0.38\"\negui = \"0.33\"\nglam = \"0.30\"\nworld.path = \"../world\"",
     );
     assert!(
         output.status.success(),
@@ -68,10 +72,9 @@ fn accepts_parts_that_keep_the_rules() {
 
 #[test]
 fn rejects_a_library_listed_for_another_part() {
-    let output = check(
+    let output = check_world(
         "another_part",
         &format!("{SHARED_LINTS}[dependencies]\nash = \"0.38\"\negui = \"0.33\""),
-        "",
     );
     assert_rejected(&output, "`world` uses `ash`, which only `render` may use");
     assert_rejected(
@@ -82,10 +85,9 @@ fn rejects_a_library_listed_for_another_part() {
 
 #[test]
 fn rejects_an_unlisted_library() {
-    let output = check(
+    let output = check_world(
         "unlisted",
         &format!("{SHARED_LINTS}[dependencies]\nrand = \"0.9\""),
-        "",
     );
     assert_rejected(
         &output,
@@ -111,7 +113,7 @@ fn rejects_a_library_however_it_is_added() {
             "[dependencies]\nglam = { package = \"ash\", version = \"0.38\" }",
         ),
     ] {
-        let output = check(test, &format!("{SHARED_LINTS}{lines}"), "");
+        let output = check_world(test, &format!("{SHARED_LINTS}{lines}"));
         assert_rejected(&output, "`world` uses `ash`, which only `render` may use");
     }
 }
@@ -122,7 +124,22 @@ fn rejects_an_unlisted_part_without_the_shared_lints() {
         ("no_lints", ""),
         ("own_lints", "[lints.rust]\nunsafe_code = \"allow\""),
     ] {
-        let output = check(test, lines, "");
+        let output = check_world(test, lines);
         assert_rejected(&output, "`world` opts out of the shared lint settings");
+    }
+}
+
+#[test]
+fn rejects_shared_lints_that_allow_unsafe() {
+    for (test, lint) in [
+        ("lint_weakened", "unsafe_code = \"deny\""),
+        ("lint_removed", ""),
+    ] {
+        let root_manifest = ROOT_MANIFEST.replace("unsafe_code = \"forbid\"", lint);
+        let output = check_workspace(test, &root_manifest, SHARED_LINTS);
+        assert_rejected(
+            &output,
+            "The shared lint settings no longer reject `unsafe` in every part",
+        );
     }
 }
