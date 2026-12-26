@@ -12,7 +12,7 @@ An original open-world game and the engine built alongside it, written in Rust a
 
 ### Design
 
-- Each borrowed library is used in one crate, and its types never leave that crate. Two exceptions: `glam` is used everywhere, and `egui`'s output passes from `tools` to `render`, which draws it.
+- Each borrowed library is used in one crate, and its types never leave that crate. Three exceptions: `glam` is used everywhere, `egui`'s output passes from `tools` to `render`, which draws it, and `crate-rules`, which checks the other crates, may share `serde_json` with `world`.
 - Add a trait or shared interface when a second real version exists, not before. Until then, a crate offers plain functions with our own types.
 - Test each crate at its boundary, so the library inside can be swapped without changing the tests.
 - Keep calls between crates coarse: pass whole lists once per frame.
