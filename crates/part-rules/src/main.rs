@@ -23,7 +23,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     let mut problems = BTreeSet::new();
     let root_manifest =
         fs::read_to_string(Path::new(text(&workspace["workspace_root"])).join("Cargo.toml"))?;
-    if !root_manifest.contains("\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n") {
+    if !root_manifest.contains("\n[workspace.lints.rust]\nunsafe_code = \"forbid\"") {
         problems.insert(
             "The shared lint settings no longer reject `unsafe` in every part. \
              Put `unsafe_code = \"forbid\"` first under `[workspace.lints.rust]` \
@@ -50,11 +50,11 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         let manifest = fs::read_to_string(text(&part["manifest_path"]))?;
         let may_use_unsafe = list(&workspace["metadata"]["unsafe-parts"])
             .iter()
-            .any(|part| part == name);
-        if !may_use_unsafe && !manifest.contains("\n[lints]\nworkspace = true\n") {
+            .any(|allowed| allowed == name);
+        if !may_use_unsafe && !manifest.contains("\n[lints]\nworkspace = true") {
             problems.insert(format!(
                 "`{name}` opts out of the shared lint settings, which reject `unsafe`. \
-                 Add `workspace = true` under `[lints]` in its Cargo.toml, \
+                 Put `workspace = true` first under `[lints]` in its Cargo.toml, \
                  or list it under `unsafe-parts` in the root Cargo.toml."
             ));
         }

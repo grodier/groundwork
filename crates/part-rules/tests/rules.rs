@@ -21,10 +21,6 @@ glam = ["*"]
 "#;
 const SHARED_LINTS: &str = "[lints]\nworkspace = true\n";
 
-fn check_world(test: &str, world_manifest_lines: &str) -> Output {
-    check_workspace(test, ROOT_MANIFEST, world_manifest_lines)
-}
-
 fn check_workspace(test: &str, root_manifest: &str, world_manifest_lines: &str) -> Output {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
     fs::create_dir_all(&root).unwrap();
@@ -59,8 +55,9 @@ fn assert_rejected(output: &Output, message: &str) {
 
 #[test]
 fn accepts_parts_that_keep_the_rules() {
-    let output = check_world(
+    let output = check_workspace(
         "accepts",
+        ROOT_MANIFEST,
         &format!("{SHARED_LINTS}[dependencies]\nglam = \"0.30\""),
     );
     assert!(
@@ -72,8 +69,9 @@ fn accepts_parts_that_keep_the_rules() {
 
 #[test]
 fn rejects_a_library_listed_for_another_part() {
-    let output = check_world(
+    let output = check_workspace(
         "another_part",
+        ROOT_MANIFEST,
         &format!("{SHARED_LINTS}[dependencies]\nash = \"0.38\"\negui = \"0.33\""),
     );
     assert_rejected(&output, "`world` uses `ash`, which only `render` may use");
@@ -85,8 +83,9 @@ fn rejects_a_library_listed_for_another_part() {
 
 #[test]
 fn rejects_an_unlisted_library() {
-    let output = check_world(
+    let output = check_workspace(
         "unlisted",
+        ROOT_MANIFEST,
         &format!("{SHARED_LINTS}[dependencies]\nrand = \"0.9\""),
     );
     assert_rejected(
@@ -113,7 +112,7 @@ fn rejects_a_library_however_it_is_added() {
             "[dependencies]\nglam = { package = \"ash\", version = \"0.38\" }",
         ),
     ] {
-        let output = check_world(test, &format!("{SHARED_LINTS}{lines}"));
+        let output = check_workspace(test, ROOT_MANIFEST, &format!("{SHARED_LINTS}{lines}"));
         assert_rejected(&output, "`world` uses `ash`, which only `render` may use");
     }
 }
@@ -124,7 +123,7 @@ fn rejects_an_unlisted_part_without_the_shared_lints() {
         ("no_lints", ""),
         ("own_lints", "[lints.rust]\nunsafe_code = \"allow\""),
     ] {
-        let output = check_world(test, lines);
+        let output = check_workspace(test, ROOT_MANIFEST, lines);
         assert_rejected(&output, "`world` opts out of the shared lint settings");
     }
 }
