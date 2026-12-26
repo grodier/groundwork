@@ -64,10 +64,17 @@ fn draws_a_picture() {
 #[test]
 fn rejects_a_picture_it_cannot_understand() {
     for (arguments, problem) in [
-        (&["picture"][..], "`picture` needs a file to save to"),
+        (
+            &["picture"][..],
+            "`picture` takes a file, then an optional --size",
+        ),
         (
             &["picture", "--fast", "--size", "64x36"],
-            "`picture` needs a file to save to",
+            "`picture` takes a file, then an optional --size",
+        ),
+        (
+            &["picture", "--size", "64x36", "a.png"],
+            "`picture` takes a file, then an optional --size",
         ),
         (&["picture", "a.png", "--size", "big"], "Not a size: big"),
     ] {
@@ -81,6 +88,7 @@ fn rejects_a_picture_it_cannot_understand() {
 #[test]
 fn a_missing_vulkan_part_is_an_error() {
     let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
+    assert!(cfg!(target_os = "macos") || fs::exists(driver_for_another_chip).unwrap());
     for (variable, path, problem) in [
         (
             "VK_LAYER_PATH",

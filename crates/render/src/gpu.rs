@@ -69,7 +69,13 @@ fn with_instance<T>(
                     .push_next(&mut listener),
                 None,
             )
-            .map_err(start_problem)?;
+            .map_err(|error| match error {
+                vk::Result::ERROR_LAYER_NOT_PRESENT => {
+                    "The Vulkan validation layer is missing. Run ./setup.sh to fix this.".into()
+                }
+                vk::Result::ERROR_INCOMPATIBLE_DRIVER => NO_DRIVER.into(),
+                error => format!("Vulkan didn't start: {error}"),
+            })?;
         let debug = ext::debug_utils::Instance::new(&entry, &instance);
         let messenger = debug.create_debug_utils_messenger(&listener, None)?;
         let result = with_device(&instance, work);
@@ -83,7 +89,7 @@ fn with_device<T>(instance: &ash::Instance, work: impl FnOnce(&Gpu) -> Result<T>
     unsafe {
         let (physical, queue_family, driver) = instance
             .enumerate_physical_devices()
-            .map_err(start_problem)?
+            .unwrap_or_default()
             .into_iter()
             .find_map(|physical| usable_driver(instance, physical))
             .ok_or(NO_DRIVER)?;
@@ -140,18 +146,6 @@ fn usable_driver(
             .iter()
             .position(|family| family.queue_flags.contains(vk::QueueFlags::GRAPHICS))?;
         Some((physical, queue_family as u32, name))
-    }
-}
-
-fn start_problem(error: vk::Result) -> String {
-    match error {
-        vk::Result::ERROR_LAYER_NOT_PRESENT => {
-            "The Vulkan validation layer is missing. Run ./setup.sh to fix this.".into()
-        }
-        vk::Result::ERROR_INCOMPATIBLE_DRIVER | vk::Result::ERROR_INITIALIZATION_FAILED => {
-            NO_DRIVER.into()
-        }
-        error => format!("Vulkan didn't start: {error}"),
     }
 }
 

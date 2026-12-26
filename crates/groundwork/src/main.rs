@@ -25,7 +25,7 @@ fn main() -> ExitCode {
             };
             return picture(file, width, height);
         }
-        ["picture", ..] => return usage_error("`picture` needs a file to save to"),
+        ["picture", ..] => return usage_error("`picture` takes a file, then an optional --size"),
         [argument, ..] => return usage_error(&format!("Unknown argument: {argument}")),
     }
     ExitCode::SUCCESS

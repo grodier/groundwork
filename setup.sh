@@ -9,7 +9,8 @@ if [ "$(uname)" = Darwin ]; then
     if [ ! -e "/usr/local/$file" ]; then
       echo "Not found: /usr/local/$file"
       echo "Install the Vulkan SDK from https://vulkan.lunarg.com/sdk/home#mac"
-      echo "In its installer, tick System Global Installation. Then run this again."
+      echo "In its installer, tick System Global Installation, and KosmicKrisp if it is listed."
+      echo "Then run this again."
       exit 1
     fi
   done
