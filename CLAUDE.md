@@ -1,11 +1,19 @@
 # CLAUDE.md
 
-An original open-world game and the engine built alongside it. The project is in discovery: there is no code, and no technology has been chosen.
+An original open-world game and the engine built alongside it, written in Rust and drawing with Vulkan. Plans and progress are in the tracker, not here.
 
 ## Agent skills
 
 - Skills: `/discover`, `/plan`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them)
 - Tracker: GitHub issues (grodier/groundwork)
+- Knowledge: `GLOSSARY.md` and `adr/`
+
+### Design
+
+- Each borrowed library is used in one crate, and its types never leave that crate. Two exceptions: `glam` is used everywhere, and `egui`'s output passes from `tools` to `render`, which draws it.
+- Add a trait or shared interface when a second real version exists, not before. Until then, a crate offers plain functions with our own types.
+- Test each crate at its boundary, so the library inside can be swapped without changing the tests.
+- Keep calls between crates coarse: pass whole lists once per frame.
 
 ### Writing
 
