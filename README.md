@@ -10,3 +10,5 @@ On a Mac with an Apple chip and macOS 26 or later, or on Ubuntu:
 ./setup.sh
 cargo run -p groundwork -- picture sky.png
 ```
+
+`picture` draws once, saves the file and quits.
