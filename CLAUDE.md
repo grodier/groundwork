@@ -10,10 +10,10 @@ An original open-world game and the engine built alongside it, written in Rust a
 
 ### Design
 
-- Each borrowed library is used in one part of the engine, and its types never leave that part. Two exceptions: `glam` is used everywhere, and `egui`'s output passes from `tools` to `render`, which draws it.
-- Add a trait or shared interface when a second real version exists, not before. Until then, a part offers plain functions with our own types.
-- Test each part at its boundary, so the library inside can be swapped without changing the tests.
-- Keep calls between parts coarse: pass whole lists once per frame.
+- Each borrowed library is used in one crate, and its types never leave that crate. Two exceptions: `glam` is used everywhere, and `egui`'s output passes from `tools` to `render`, which draws it.
+- Add a trait or shared interface when a second real version exists, not before. Until then, a crate offers plain functions with our own types.
+- Test each crate at its boundary, so the library inside can be swapped without changing the tests.
+- Keep calls between crates coarse: pass whole lists once per frame.
 
 ### Writing
 
