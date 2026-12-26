@@ -17,6 +17,10 @@ An original open-world game and the engine built alongside it, written in Rust a
 - Test each crate at its boundary, so the library inside can be swapped without changing the tests.
 - Keep calls between crates coarse: pass whole lists once per frame.
 
+### Teaching
+
+George is learning Rust and knows Go and JavaScript well. When a PR uses a Rust idea for the first time, explain it in the session, not in code comments.
+
 ### Writing
 
 Write for a busy reader on a phone. Lead with the outcome. Every sentence tells the reader
