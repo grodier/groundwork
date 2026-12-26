@@ -12,7 +12,7 @@ resolver = "3"
 unsafe_code = "forbid"
 
 [workspace.metadata]
-unsafe-parts = ["render"]
+unsafe-crates = ["render"]
 
 [workspace.metadata.library-users]
 ash = ["render"]
@@ -40,7 +40,7 @@ fn check_workspace(test: &str, root_manifest: &str, world_manifest_lines: &str) 
         )
         .unwrap();
     }
-    Command::new(env!("CARGO_BIN_EXE_part-rules"))
+    Command::new(env!("CARGO_BIN_EXE_crate-rules"))
         .current_dir(root)
         .output()
         .unwrap()
@@ -54,11 +54,11 @@ fn assert_rejected(output: &Output, message: &str) {
 }
 
 #[test]
-fn accepts_parts_that_keep_the_rules() {
+fn accepts_crates_that_keep_the_rules() {
     let output = check_workspace(
         "accepts",
         ROOT_MANIFEST,
-        &format!("{SHARED_LINTS}[dependencies]\nglam = \"0.30\""),
+        "[dependencies]\nglam = \"0.30\"\n[lints]\nworkspace = true",
     );
     assert!(
         output.status.success(),
@@ -68,9 +68,9 @@ fn accepts_parts_that_keep_the_rules() {
 }
 
 #[test]
-fn rejects_a_library_listed_for_another_part() {
+fn rejects_a_library_listed_for_another_crate() {
     let output = check_workspace(
-        "another_part",
+        "another_crate",
         ROOT_MANIFEST,
         &format!("{SHARED_LINTS}[dependencies]\nash = \"0.38\"\negui = \"0.33\""),
     );
@@ -90,7 +90,7 @@ fn rejects_an_unlisted_library() {
     );
     assert_rejected(
         &output,
-        "`world` uses `rand`, which isn't listed, so no part may use it",
+        "`world` uses `rand`, which isn't listed, so no crate may use it",
     );
 }
 
@@ -118,7 +118,7 @@ fn rejects_a_library_however_it_is_added() {
 }
 
 #[test]
-fn rejects_an_unlisted_part_without_the_shared_lints() {
+fn rejects_an_unlisted_crate_without_the_shared_lints() {
     for (test, lines) in [
         ("no_lints", ""),
         ("own_lints", "[lints.rust]\nunsafe_code = \"allow\""),
@@ -138,7 +138,7 @@ fn rejects_shared_lints_that_allow_unsafe() {
         let output = check_workspace(test, &root_manifest, SHARED_LINTS);
         assert_rejected(
             &output,
-            "The shared lint settings no longer reject `unsafe` in every part",
+            "The shared lint settings no longer reject `unsafe` in every crate",
         );
     }
 }
