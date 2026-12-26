@@ -7,12 +7,12 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# `forbid` can't be switched back off inside a part; `deny` can.
+# `forbid` can't be switched back off inside a crate; `deny` can.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.metadata]
-unsafe-parts = []
+unsafe-crates = []
 
 [workspace.metadata.library-users]
 ash = ["render"]
@@ -25,4 +25,4 @@ gpu-allocator = ["render"]
 notify = ["app"]
 sdl3 = ["app"]
 serde = ["world"]
-serde_json = ["world", "part-rules"]
+serde_json = ["world", "crate-rules"]

@@ -17,28 +17,31 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         return Err("cargo metadata failed".into());
     }
     let workspace: Value = serde_json::from_slice(&output.stdout)?;
-    let parts = list(&workspace["packages"]);
-    let part_names: Vec<&str> = parts.iter().map(|part| text(&part["name"])).collect();
+    let packages = list(&workspace["packages"]);
+    let crate_names: Vec<&str> = packages
+        .iter()
+        .map(|package| text(&package["name"]))
+        .collect();
 
     let mut problems = BTreeSet::new();
     let root_manifest =
         fs::read_to_string(Path::new(text(&workspace["workspace_root"])).join("Cargo.toml"))?;
     if !root_manifest.contains("\n[workspace.lints.rust]\nunsafe_code = \"forbid\"") {
         problems.insert(
-            "The shared lint settings no longer reject `unsafe` in every part. \
+            "The shared lint settings no longer reject `unsafe` in every crate. \
              Put `unsafe_code = \"forbid\"` first under `[workspace.lints.rust]` \
-             in the root Cargo.toml, and list a part that needs `unsafe` under `unsafe-parts`."
+             in the root Cargo.toml, and list a crate that needs `unsafe` under `unsafe-crates`."
                 .to_owned(),
         );
     }
 
-    for part in parts {
-        let name = text(&part["name"]);
+    for package in packages {
+        let name = text(&package["name"]);
 
-        for dependency in list(&part["dependencies"]) {
+        for dependency in list(&package["dependencies"]) {
             let library = text(&dependency["name"]);
-            let is_own_part = dependency["source"].is_null() && part_names.contains(&library);
-            if !is_own_part {
+            let is_own_crate = dependency["source"].is_null() && crate_names.contains(&library);
+            if !is_own_crate {
                 problems.extend(library_problem(
                     name,
                     library,
@@ -47,15 +50,15 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             }
         }
 
-        let manifest = fs::read_to_string(text(&part["manifest_path"]))?;
-        let may_use_unsafe = list(&workspace["metadata"]["unsafe-parts"])
+        let manifest = fs::read_to_string(text(&package["manifest_path"]))?;
+        let may_use_unsafe = list(&workspace["metadata"]["unsafe-crates"])
             .iter()
             .any(|allowed| allowed == name);
         if !may_use_unsafe && !manifest.contains("\n[lints]\nworkspace = true") {
             problems.insert(format!(
                 "`{name}` opts out of the shared lint settings, which reject `unsafe`. \
                  Put `workspace = true` first under `[lints]` in its Cargo.toml, \
-                 or list it under `unsafe-parts` in the root Cargo.toml."
+                 or list it under `unsafe-crates` in the root Cargo.toml."
             ));
         }
     }
@@ -70,19 +73,19 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     })
 }
 
-fn library_problem(part: &str, library: &str, users: &Value) -> Option<String> {
+fn library_problem(crate_name: &str, library: &str, users: &Value) -> Option<String> {
     let users: Vec<&str> = list(users).iter().map(text).collect();
     if users.is_empty() {
         return Some(format!(
-            "`{part}` uses `{library}`, which isn't listed, so no part may use it. \
+            "`{crate_name}` uses `{library}`, which isn't listed, so no crate may use it. \
              To borrow it, list it under `library-users` in the root Cargo.toml."
         ));
     }
-    if users.contains(&part) || users.contains(&"*") {
+    if users.contains(&crate_name) || users.contains(&"*") {
         return None;
     }
     Some(format!(
-        "`{part}` uses `{library}`, which only `{}` may use. \
+        "`{crate_name}` uses `{library}`, which only `{}` may use. \
          The list is under `library-users` in the root Cargo.toml.",
         users.join("` and `")
     ))
