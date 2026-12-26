@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-An original open-world game and the engine built alongside it. Block 1 (#2) is planned; there is no engine code yet. The engine is Rust, drawing with Vulkan.
+An original open-world game and the engine built alongside it, written in Rust and drawing with Vulkan. Plans and progress are in the tracker, not here.
 
 ## Agent skills
 
