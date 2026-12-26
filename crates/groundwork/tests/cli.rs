@@ -73,7 +73,7 @@ fn rejects_a_picture_it_cannot_understand() {
             "`picture` takes a file, then an optional --size",
         ),
         (
-            &["picture", "--size", "64x36", "a.png"],
+            &["picture", "--size"],
             "`picture` takes a file, then an optional --size",
         ),
         (&["picture", "a.png", "--size", "big"], "Not a size: big"),
