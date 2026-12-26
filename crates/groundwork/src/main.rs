@@ -22,8 +22,8 @@ fn main() -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match run(&arguments) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Problem::Usage(problem)) => {
-            eprintln!("{problem}\n\n{HELP}");
+        Err(Problem::Usage(message)) => {
+            eprintln!("{message}\n\n{HELP}");
             ExitCode::from(2)
         }
         Err(Problem::Failed(error)) => {
@@ -34,15 +34,16 @@ fn main() -> ExitCode {
 }
 
 fn run(arguments: &[&str]) -> Result<(), Problem> {
-    match *arguments {
+    match arguments {
         [] | ["-h" | "--help", ..] | ["picture", "-h" | "--help"] => println!("{HELP}"),
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
         ["picture", file] if !file.starts_with('-') => {
             picture(file, 1280, 720).map_err(Problem::Failed)?;
         }
         ["picture", file, "--size", size] if !file.starts_with('-') => {
-            let (width, height) =
-                parse_size(size).ok_or_else(|| Problem::Usage(format!("Not a size: {size}")))?;
+            let Some((width, height)) = parse_size(size) else {
+                return Err(Problem::Usage(format!("Not a size: {size}")));
+            };
             picture(file, width, height).map_err(Problem::Failed)?;
         }
         ["picture", ..] => {
