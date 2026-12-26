@@ -7,13 +7,19 @@ An original open-world game and the engine built alongside it, written in Rust a
 - Skills: `/discover`, `/plan`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them)
 - Tracker: GitHub issues (grodier/groundwork)
 - Knowledge: `GLOSSARY.md` and `adr/`
+- Check: `./check.sh`, which every PR also runs
+- Tiers: `tier:auto`, `tier:glance`, `tier:review`
 
 ### Design
 
-- Each borrowed library is used in one crate, and its types never leave that crate. Two exceptions: `glam` is used everywhere, and `egui`'s output passes from `tools` to `render`, which draws it.
+- Each borrowed library is used in one crate, and its types never leave that crate. Three exceptions: `glam` is used everywhere, `egui`'s output passes from `tools` to `render`, which draws it, and `crate-rules`, which checks the other crates, may share `serde_json` with `world`.
 - Add a trait or shared interface when a second real version exists, not before. Until then, a crate offers plain functions with our own types.
 - Test each crate at its boundary, so the library inside can be swapped without changing the tests.
 - Keep calls between crates coarse: pass whole lists once per frame.
+
+### Teaching
+
+George is learning Rust and knows Go and JavaScript well. When a PR uses a Rust idea for the first time, explain it in the session, not in code comments.
 
 ### Writing
 
@@ -21,3 +27,5 @@ Write for a busy reader on a phone. Lead with the outcome. Every sentence tells 
 something they lack; cut the rest. Plain words over jargon; name the thing, not its category.
 Skip what the diff, CI or the code already shows. Comments only on public API, and only to
 say why. For PRs, issues, docs and explanations, load the `plain-language` skill.
+
+Never put Claude session links in commits, PRs or issues: the repo is public.
