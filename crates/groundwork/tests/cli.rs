@@ -1,4 +1,7 @@
-use std::process::{Command, Output};
+use std::{
+    fs,
+    process::{Command, Output},
+};
 
 fn groundwork(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_groundwork"))
@@ -33,4 +36,57 @@ fn rejects_an_unknown_argument() {
     assert_eq!(output.status.code(), Some(2));
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.starts_with("Unknown argument: fly\n"), "{text}");
+}
+
+#[test]
+fn draws_a_picture() {
+    for (name, size, header) in [
+        ("default.png", &[][..], [1280_u32, 720]),
+        ("small.png", &["--size", "64x36"], [64, 36]),
+    ] {
+        let file = format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"));
+        let output = groundwork(&[&["picture", &file], size].concat());
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.starts_with(&format!("Drew {file} with ")), "{text}");
+        let png = fs::read(file).unwrap();
+        assert_eq!(png[16..24], header.map(u32::to_be_bytes).concat());
+    }
+}
+
+#[test]
+fn rejects_a_picture_it_cannot_understand() {
+    for (arguments, problem) in [
+        (&["picture"][..], "`picture` needs one file to save to"),
+        (
+            &["picture", "--help"],
+            "`picture` needs one file to save to",
+        ),
+        (&["picture", "a.png", "--size", "big"], "Not a size: big"),
+    ] {
+        let output = groundwork(arguments);
+        assert_eq!(output.status.code(), Some(2));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.starts_with(problem), "{text}");
+    }
+}
+
+#[test]
+fn a_missing_vulkan_part_is_an_error() {
+    for (variable, problem) in [
+        ("VK_LAYER_PATH", "The Vulkan validation layer is missing"),
+        ("VK_DRIVER_FILES", "graphics driver"),
+    ] {
+        let file = format!("{}/{variable}.png", env!("CARGO_TARGET_TMPDIR"));
+        let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+            .args(["picture", &file])
+            .env(variable, "/nowhere")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains(problem), "{text}");
+        assert!(text.contains("Run ./setup.sh"), "{text}");
+        assert!(!fs::exists(file).unwrap());
+    }
 }
