@@ -51,7 +51,7 @@ summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{fon
 <p><a href="index.html">All pages</a></p></div></footer>
 
 <script type="application/json" id="learn">{"question": "QUESTION", "written": "YYYY-MM-DD", "kind": "KIND", "commits": {"COMMIT": ["PATH"]}}</script>
-<script>
+<script>{
 const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')],parts=[...document.querySelectorAll('[data-step]')];
 let current=1;
 const show=step=>{
@@ -63,6 +63,6 @@ const show=step=>{
 };
 const move=by=>{show(current+by);steps[current-1].querySelector('h3').focus({preventScroll:true})};
 byId('back').onclick=()=>move(-1);byId('next').onclick=()=>move(1);
-document.querySelector('.controls').hidden=false;show(1);
-</script>
+byId('back').parentElement.hidden=false;show(1);
+}</script>
 </body></html>
