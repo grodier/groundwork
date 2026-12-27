@@ -53,7 +53,7 @@ summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{fon
 <figcaption>The pink dot is a lantern in front of the door. The first multiplication takes it along the arc to where the colour changes, and the second takes it the rest of the way.</figcaption></figure>
 <div>
 <h3>The four numbers</h3>
-<p>However an object ends up facing, one spin around one line gets it there. That line is the <b>axis</b>. A quaternion stores both:</p>
+<p>However an object ends up facing, <a href="https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation">one spin around one line</a> gets it there. That line is the <b>axis</b>. A quaternion stores both:</p>
 <pre tabindex="0">x, y, z = axis × sin(half the angle)
 w       = cos(half the angle)</pre>
 <p><a class="src" href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L143-L148">from_axis_angle in glam, our maths library</a></p>
@@ -69,13 +69,13 @@ w       = cos(half the angle)</pre>
 <tr><th>After × q⁻¹</th><td>2.12</td><td>2</td><td>2.12</td><td>0</td></tr></tbody></table>
 <p><b>Around the axis, the two add up.</b> Each swings the lantern 22.5°, in the same direction. That’s why a quaternion stores half the angle.</p>
 <p><b>Along the axis, they cancel.</b> The first one spoils the height, 1.85 instead of 2, and leaves −0.77 in w. The second one puts both right. A single multiplication by the full 45° would swing the lantern to the right place but hang it at 1.41 metres.</p>
-<p>In 2D there’s no height to spoil, so one multiplication is enough. 3Blue1Brown starts from that case and <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L20-L36">builds up to this one</a>.</p>
+<p>In 2D there’s no height to spoil, so one multiplication is enough. 3Blue1Brown starts from that case and <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L20-L36">builds up to this one</a>. Its <a href="https://eater.net/quaternions">interactive lessons</a>, made with Ben Eater, go further.</p>
 </div></section>
 
 <section class="band sea"><div class="in"><h2>Why not keep three angles?</h2>
 <p>Angles are easy to read, and our scene files use them. They’re awkward for a program to work with:</p>
-<p><b>The order changes the answer.</b> Turn the hut 90° and then tilt it 90°, and its door faces the ground. Tilt it first and the door faces sideways. Godot’s guide <a href="https://github.com/godotengine/godot-docs/blob/master/tutorials/3d/using_transforms.rst?plain=1#L32-L59">warns about this first</a>.</p>
-<p><b>They can jam.</b> Tilt the hut 90° and its front-to-back line stands upright. That’s the line it turns around, so turning and rolling become the same movement: <code>[90,&nbsp;30,&nbsp;0]</code> and <code>[90,&nbsp;0,&nbsp;-30]</code> are one rotation. This is <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L15-L17">gimbal lock</a>.</p>
+<p><b>They need an agreed order.</b> Turn the hut 90° and then tilt it 90°, and its door faces the ground. Tilt it first and the door faces sideways. Three angles don’t say which was meant, so every program that reads them has to know. Godot’s guide <a href="https://docs.godotengine.org/en/stable/tutorials/3d/using_transforms.html#axis-order">warns about this first</a>. A quaternion is the finished rotation, so there’s nothing left to agree on. Order does still matter when you multiply two quaternions to combine them.</p>
+<p><b>They can jam.</b> Tilt the hut 90° and its front-to-back line stands upright. That’s the line it turns around, so turning and rolling become the same movement: <code>[90,&nbsp;30,&nbsp;0]</code> and <code>[90,&nbsp;0,&nbsp;-30]</code> are one rotation. This is <a href="https://en.wikipedia.org/wiki/Gimbal_lock">gimbal lock</a>. Our files hold angles, so anyone editing one can still run into it.</p>
 <p><b>Blending goes the wrong way.</b> Halfway between 350° and 10° should be 0°, but the average is 180°, facing backwards. Quaternions have a blend called <b>slerp</b>. It <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L692-L702">swaps one for its negative</a> when that makes the trip shorter, and gets 0°.</p>
 <p>A 3×3 matrix avoids the first two problems, but it takes nine numbers, and <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L19">blending two is harder</a>.</p>
 </div></section>
@@ -103,7 +103,7 @@ w       = cos(half the angle)</pre>
 </div></section>
 
 <section class="band sea"><div class="in"><h2>Try it</h2><p>Someone writes the hut’s rotation as <code>[0,&nbsp;405,&nbsp;0]</code>, which is 45° plus one full turn. Does the hut look any different? Are its four numbers the same?</p>
-<details><summary>Show the answer</summary><p>It looks exactly the same, but every number is negated: y is −0.38 and w is −0.92. The extra full turn moved the dial’s hand half a circle, to the opposite side. So to ask whether two entities face the same way, comparing their quaternions with <code>==</code> isn’t enough.</p></details></div></section>
+<details><summary>Show the answer</summary><p>It looks exactly the same, but every number is negated: y is −0.38 and w is −0.92. The extra full turn moved the dial’s hand half a circle, to the opposite side. So to ask whether two entities face the same way, comparing their quaternions with <code>==</code> isn’t enough. Unity’s docs <a href="https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/quaternion/op-equality">give the same warning</a>.</p></details></div></section>
 
 <footer class="band"><div class="in"><p>Written 27 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/d094eebf12e59dc64ece908889c9b84b546abdf5">d094eeb</a>. Covers <code>crates/world/src/saved.rs</code>, <code>crates/world/src/lib.rs</code> and <code>crates/world/tests/scene.rs</code>.</p>
 <p><a href="index.html">All pages</a></p></div></footer>
