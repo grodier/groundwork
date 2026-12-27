@@ -1,10 +1,14 @@
 use std::{env, error::Error, path::Path, process::ExitCode};
 
+use world::Form;
+
 const HELP: &str = "\
 Usage: groundwork [OPTION]
+       groundwork list <scene.json>
        groundwork picture <file.png> [--size <width>x<height>]
 
 Commands:
+  list           Print the ID, name, shape or model, and position of each entity
   picture        Draw the sky and save it, without opening a window
 
 Options:
@@ -35,8 +39,10 @@ fn main() -> ExitCode {
 
 fn run(arguments: &[&str]) -> Result<(), Problem> {
     match arguments {
-        [] | ["-h" | "--help", ..] | ["picture", "-h" | "--help"] => println!("{HELP}"),
+        [] | ["-h" | "--help", ..] | ["list" | "picture", "-h" | "--help"] => println!("{HELP}"),
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
+        ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
+        ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
         ["picture", file] if !file.starts_with('-') => {
             picture(file, 1280, 720).map_err(Problem::Failed)?;
         }
@@ -54,6 +60,26 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         [argument, ..] => {
             return Err(Problem::Usage(format!("Unknown argument: {argument}")));
         }
+    }
+    Ok(())
+}
+
+fn list(file: &str) -> Result<(), Box<dyn Error>> {
+    let entities = world::read_scene(Path::new(file))?.entities;
+    let rows: Vec<[String; 4]> = entities
+        .into_iter()
+        .map(|entity| {
+            let form = match entity.form {
+                Form::Box { .. } => "box".to_owned(),
+                Form::Model(path) => path,
+            };
+            [entity.id, entity.name, form, entity.position.to_string()]
+        })
+        .collect();
+    let width = |column: usize| rows.iter().map(|row| row[column].chars().count()).max();
+    let (name_width, form_width) = (width(1).unwrap_or(0), width(2).unwrap_or(0));
+    for [id, name, form, position] in &rows {
+        println!("{id}  {name:name_width$}  {form:form_width$}  {position}");
     }
     Ok(())
 }

@@ -18,6 +18,7 @@ fn prints_help() {
         &[],
         &["--help", "picture"],
         &["picture", "--help"],
+        &["list", "--help"],
     ] {
         let output = groundwork(arguments);
         assert!(output.status.success());
@@ -42,6 +43,37 @@ fn rejects_an_unknown_argument() {
     assert_eq!(output.status.code(), Some(2));
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.starts_with("Unknown argument: fly\n"), "{text}");
+}
+
+#[test]
+fn lists_every_entity() {
+    let output = groundwork(&["list", "tests/sample.json"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "\
+k3v9x2m7q4t8w1zc  ground  box             [0, -1, 0]
+p7d2n5r8y1b6h3fj  hut     models/hut.glb  [12, 0, -4]
+"
+    );
+}
+
+#[test]
+fn a_scene_it_cannot_list_is_an_error() {
+    let output = groundwork(&["list", "tests/nowhere.json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        text.starts_with("Couldn't read tests/nowhere.json: "),
+        "{text}"
+    );
+
+    for arguments in [&["list"][..], &["list", "--all"], &["list", "a", "b"]] {
+        let output = groundwork(arguments);
+        assert_eq!(output.status.code(), Some(2));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.starts_with("`list` takes a scene file\n"), "{text}");
+    }
 }
 
 #[test]
