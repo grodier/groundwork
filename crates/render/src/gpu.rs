@@ -174,8 +174,8 @@ impl Gpu<'_> {
 
     pub fn allocate(
         &self,
-        needs: vk::MemoryRequirements,
-        wanted: vk::MemoryPropertyFlags,
+        requirements: vk::MemoryRequirements,
+        properties: vk::MemoryPropertyFlags,
     ) -> Result<vk::DeviceMemory> {
         unsafe {
             let types = self
@@ -186,13 +186,13 @@ impl Gpu<'_> {
                 .iter()
                 .enumerate()
                 .position(|(index, memory)| {
-                    needs.memory_type_bits & (1 << index) != 0
-                        && memory.property_flags.contains(wanted)
+                    requirements.memory_type_bits & (1 << index) != 0
+                        && memory.property_flags.contains(properties)
                 })
                 .ok_or("The graphics driver has no suitable memory.")?;
             Ok(self.device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
-                    .allocation_size(needs.size)
+                    .allocation_size(requirements.size)
                     .memory_type_index(index as u32),
                 None,
             )?)
