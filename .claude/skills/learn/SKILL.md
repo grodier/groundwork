@@ -7,23 +7,27 @@ disable-model-invocation: true
 
 George typed `/learn` with a question: $ARGUMENTS
 
-Leave him one page that answers it, listed on the contents page, and reply with the link. Load the `plain-language` skill and use the words in `GLOSSARY.md`. With no question, ask for one.
+Leave George one page that answers it, listed on the contents page, and reply with the link. Load the `plain-language` skill and use the words in `GLOSSARY.md`. With no question, ask for one.
 
 ## 1. Check it can start
 
 - If an open PR changes files in `learn/`, stop and ask George to merge it first. Otherwise your contents page would drop its page.
-- Fetch main and work on a new branch from it. The page describes main: that commit goes in every link and in the footer, so links outlive branches. A page about the test program links to the latest commit on `prototype/language` instead.
 - Pick the kind:
   - **slice**: what one slice or PR did. It's history, so never replace one.
   - **engine**: everything else. If one in `learn/` already answers the question, ask George whether to update it. An update replaces that file, with a new date and commit.
+- Fetch main and work on a new branch from it.
+- Pick the commit the page describes. It goes in every link and in the footer, and it comes from main so that links outlive branches:
+  - an engine page describes the latest commit on main;
+  - a slice page describes the commit on main where that slice was merged;
+  - for the test program, use the latest commit on `prototype/language`.
 
 ## 2. Find the answer
 
-Read the code yourself. Every fact links to exact lines, an issue, a PR or an official source. Say when something is a guess, and say when no record explains it.
+Read the code yourself, at the commit you picked. Every fact links to exact lines, an issue, a PR or an official source. Say when something is a guess, and say when no record explains it.
 
 ## 3. Write the page
 
-Copy [page.html](page.html) to `learn/<a-few-words>.html` and replace everything in capitals. Keep its look and this order:
+Copy [page.html](page.html) to `learn/<a-few-words>.html` and replace everything in capitals. `KIND` is `engine` or `slice`. Write `<` and `&` in quoted code as `&lt;` and `&amp;`, or Rust types vanish. Keep its look and this order:
 
 1. The answer, in a sentence or two.
 2. A diagram, drawn as SVG in the page.
@@ -33,8 +37,8 @@ Copy [page.html](page.html) to `learn/<a-few-words>.html` and replace everything
 
 Pick the style that suits the question:
 
-- **Step by step**, for things that happen in order. Give each part of the diagram the number of its step in `data-part`. The script hides the other steps, so all of them show if it doesn't run.
-- **One picture**, for how parts fit together or compare. Delete the controls, the `data-part` attributes and the last script, and let the details follow the diagram.
+- **Step by step**, for things that happen in order. Give each part of the diagram the number of its step in `data-step`. The script hides the other steps, so all of them show if it doesn't run.
+- **One picture**, for how parts fit together or compare. Delete the controls, the `data-step` attributes and the last script, and let the details follow the diagram.
 
 The JSON block with the ID `learn` repeats the footer for scripts to read. Use full 40-character commit IDs and list the files under the commit they were read at.
 
@@ -42,16 +46,16 @@ The page is one file. It loads nothing but the font.
 
 ## 4. Check it
 
-- Run `python3 .claude/skills/learn/contents.py`. It rebuilds the contents page and names any page with missing details.
+- Run `python3 .claude/skills/learn/contents.py learn`. It rebuilds the contents page, or names a page with missing details.
 - Look at the page in a browser, 390 pixels wide, in light and in dark. Go through every step and open the answer. Nothing may stick out past the edge except code that scrolls in its own box.
 - Open every link to code and check the lines say what the page says.
 
 ## 5. Publish it
 
-Send `index.html` and the page you wrote to the artifact linked in `learn/README.md`, as a new version of that artifact. If it still holds `frame-picture.html` and `frame-steps.html`, remove both by name: they're samples, and updating an artifact keeps old files.
+Update the artifact linked in `learn/README.md`; don't make a new one. List its files first, then send `index.html` and every page in `learn/` that it lacks or holds a different copy of. An earlier run may have failed to publish.
 
 If the artifact can't be updated, carry on and tell George.
 
 ## 6. Open the PR
 
-Open one small PR with only the page and the contents page. Then reply with the page's link, the PR, and the answer in one sentence.
+Open one small PR with only the page and the contents page. Then reply with the answer in one sentence, the link from `learn/README.md`, the page's name on it, and the PR. If publishing failed, link to the PR alone.

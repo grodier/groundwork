@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import html
 import json
 import re
@@ -7,13 +6,11 @@ from datetime import date
 from pathlib import Path
 from string import Template
 
-HERE = Path(__file__).resolve().parent
-LIBRARY = HERE.parents[2] / "learn"
 DETAILS = re.compile(r'<script type="application/json" id="learn">(.*?)</script>', re.DOTALL)
 
 
-def read_details(page):
-    block = DETAILS.search(page.read_text(encoding="utf-8"))
+def read_details(path):
+    block = DETAILS.search(path.read_text(encoding="utf-8"))
     if not block:
         raise ValueError('no JSON block with the ID "learn"')
     details = json.loads(block[1])
@@ -25,12 +22,12 @@ def read_details(page):
     for commit, files in details["commits"].items():
         if not re.fullmatch("[0-9a-f]{40}", commit):
             raise ValueError(f'"{commit}" isn\'t a full commit ID')
-        if not files:
-            raise ValueError(f"no files for commit {commit}")
-    return {**details, "file": page.name, "written": date.fromisoformat(details["written"])}
+        if not files or not isinstance(files, list):
+            raise ValueError(f"no list of files for commit {commit}")
+    return {**details, "file": path.name, "written": date.fromisoformat(details["written"])}
 
 
-def list_pages(pages, kind):
+def list_items_html(pages, kind):
     newest_first = sorted(
         (page for page in pages if page["kind"] == kind),
         key=lambda page: page["written"],
@@ -38,29 +35,28 @@ def list_pages(pages, kind):
     )
     return "\n".join(
         f'<li><a href="{html.escape(page["file"])}">{html.escape(page["question"])}</a>'
-        f'<p>Written {page["written"].day} {page["written"]:%B %Y}</p></li>'
+        f'<p>Written {page["written"]:%-d %B %Y}</p></li>'
         for page in newest_first
-    ) or "<li><p>None yet.</p></li>"
+    )
 
 
 def main(library):
-    pages, problems = [], []
-    for page in sorted(library.glob("*.html")):
-        if page.name == "index.html":
+    pages = []
+    for path in sorted(library.glob("*.html")):
+        if path.name == "index.html":
             continue
         try:
-            pages.append(read_details(page))
-        except ValueError as error:
-            problems.append(f"{page.name}: {error}")
-    if problems:
-        sys.exit("\n".join(problems))
+            pages.append(read_details(path))
+        except (AttributeError, TypeError, ValueError) as error:
+            sys.exit(f"{path.name}: {error}")
 
-    template = Template((HERE / "contents.html").read_text(encoding="utf-8"))
+    template = Template(Path(__file__).with_name("contents.html").read_text(encoding="utf-8"))
     contents = template.substitute(
-        engine_pages=list_pages(pages, "engine"), slice_pages=list_pages(pages, "slice")
+        engine_pages=list_items_html(pages, "engine"),
+        slice_pages=list_items_html(pages, "slice"),
     )
     (library / "index.html").write_text(contents, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else LIBRARY)
+    main(Path(sys.argv[1]))

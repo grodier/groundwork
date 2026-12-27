@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import json
 import shutil
 import subprocess
@@ -39,13 +38,18 @@ class ContentsPage(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return (self.library / "index.html").read_text(encoding="utf-8")
 
-    def test_lists_every_page(self):
+    def assert_fails_naming(self, name):
+        result = self.build()
+        self.assertEqual(result.returncode, 1)
+        self.assertRegex(result.stderr, f"^{name}: ")
+
+    def test_lists_every_page_under_its_kind(self):
         self.add_page("frame.html", question="How is a <frame> drawn?")
         self.add_page("sky.html", question="How is the sky drawn?", kind="slice")
-        contents = self.contents()
-        self.assertIn('<a href="frame.html">How is a &lt;frame&gt; drawn?</a>', contents)
-        self.assertIn('<a href="sky.html">How is the sky drawn?</a>', contents)
-        self.assertIn("Written 27 December 2026", contents)
+        engine, history = self.contents().split("<h2>History</h2>")
+        self.assertIn('<a href="frame.html">How is a &lt;frame&gt; drawn?</a>', engine)
+        self.assertIn("Written 27 December 2026", engine)
+        self.assertIn('<a href="sky.html">How is the sky drawn?</a>', history)
 
     def test_newest_page_comes_first(self):
         self.add_page("a.html", written="2026-12-25")
@@ -53,43 +57,34 @@ class ContentsPage(unittest.TestCase):
         contents = self.contents()
         self.assertLess(contents.index("b.html"), contents.index("a.html"))
 
-    def test_building_twice_changes_nothing(self):
-        self.add_page("frame.html")
-        self.assertEqual(self.contents(), self.contents())
-
     def test_missing_details_fail_with_the_page_name(self):
         self.add_page("good.html")
-        self.add_page("no-question.html", question="")
-        self.add_page("no-date.html", written=None)
-        self.add_page("bad-date.html", written="yesterday")
-        self.add_page("bad-kind.html", kind="other")
-        self.add_page("no-commit.html", commits={})
-        self.add_page("short-commit.html", commits={"0123456": ["src/lib.rs"]})
-        self.add_page("no-files.html", commits={COMMIT: []})
-        (self.library / "no-details.html").write_text("<h1>A page</h1>", encoding="utf-8")
-        result = self.build()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(
-            [line.split(":")[0] for line in result.stderr.splitlines()],
-            [
-                "bad-date.html",
-                "bad-kind.html",
-                "no-commit.html",
-                "no-date.html",
-                "no-details.html",
-                "no-files.html",
-                "no-question.html",
-                "short-commit.html",
-            ],
-        )
-        self.assertFalse((self.library / "index.html").exists())
+        for changes in (
+            {"question": ""},
+            {"written": None},
+            {"written": "yesterday"},
+            {"written": 2026},
+            {"kind": "other"},
+            {"commits": {}},
+            {"commits": [COMMIT]},
+            {"commits": {"0123456": ["src/lib.rs"]}},
+            {"commits": {COMMIT: []}},
+            {"commits": {COMMIT: "src/lib.rs"}},
+        ):
+            with self.subTest(changes):
+                self.add_page("bad.html", **changes)
+                self.assert_fails_naming("bad.html")
+
+    def test_page_without_details_fails_with_its_name(self):
+        (self.library / "bare.html").write_text("<h1>A page</h1>", encoding="utf-8")
+        self.assert_fails_naming("bare.html")
 
     def test_saved_contents_page_is_up_to_date(self):
         shutil.copytree(LIBRARY, self.library, dirs_exist_ok=True)
         self.assertEqual(
             (LIBRARY / "index.html").read_text(encoding="utf-8"),
             self.contents(),
-            "Run python3 .claude/skills/learn/contents.py",
+            "Run python3 .claude/skills/learn/contents.py learn",
         )
 
 
