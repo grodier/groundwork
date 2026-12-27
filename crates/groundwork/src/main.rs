@@ -1,10 +1,14 @@
 use std::{env, error::Error, path::Path, process::ExitCode};
 
+use world::{Appearance, Entity};
+
 const HELP: &str = "\
 Usage: groundwork [OPTION]
+       groundwork list <scene.json>
        groundwork picture <file.png> [--size <width>x<height>]
 
 Commands:
+  list           Print the ID, name, shape or model, and position of each entity
   picture        Draw the sky and save it, without opening a window
 
 Options:
@@ -35,8 +39,10 @@ fn main() -> ExitCode {
 
 fn run(arguments: &[&str]) -> Result<(), Problem> {
     match arguments {
-        [] | ["-h" | "--help", ..] | ["picture", "-h" | "--help"] => println!("{HELP}"),
+        [] | ["-h" | "--help", ..] | ["list" | "picture", "-h" | "--help"] => println!("{HELP}"),
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
+        ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
+        ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
         ["picture", file] if !file.starts_with('-') => {
             picture(file, 1280, 720).map_err(Problem::Failed)?;
         }
@@ -56,6 +62,33 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         }
     }
     Ok(())
+}
+
+fn list(file: &str) -> Result<(), Box<dyn Error>> {
+    let entities = world::read_scene(Path::new(file))?.entities;
+    let mut name_width = 0;
+    let mut appearance_width = 0;
+    for entity in &entities {
+        name_width = name_width.max(entity.name.chars().count());
+        appearance_width = appearance_width.max(shape_or_model(entity).chars().count());
+    }
+    for entity in &entities {
+        println!(
+            "{}  {:name_width$}  {:appearance_width$}  {}",
+            entity.id,
+            entity.name,
+            shape_or_model(entity),
+            entity.position
+        );
+    }
+    Ok(())
+}
+
+fn shape_or_model(entity: &Entity) -> &str {
+    match &entity.appearance {
+        Appearance::Box { .. } => "box",
+        Appearance::Model { path } => path,
+    }
 }
 
 fn picture(file: &str, width: u32, height: u32) -> Result<(), Box<dyn Error>> {
