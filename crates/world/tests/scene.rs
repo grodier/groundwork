@@ -1,7 +1,7 @@
 use std::{f64::consts::FRAC_1_SQRT_2, fs, path::Path};
 
 use glam::{DQuat, DVec3};
-use world::{Entity, Form, Scene, Viewpoint, read_scene};
+use world::{Appearance, Entity, Scene, Viewpoint, read_scene};
 
 const SAMPLE: &str = r##"{
   "format": 1,
@@ -52,7 +52,7 @@ fn reads_everything_in_a_scene() {
                 Entity {
                     id: "k3v9x2m7q4t8w1zc".into(),
                     name: "ground".into(),
-                    form: Form::Box {
+                    appearance: Appearance::Box {
                         size: DVec3::new(200.0, 1.0, 200.0),
                         srgb_color: [90, 143, 78],
                     },
@@ -62,7 +62,9 @@ fn reads_everything_in_a_scene() {
                 Entity {
                     id: "p7d2n5r8y1b6h3fj".into(),
                     name: "hut".into(),
-                    form: Form::Model("models/hut.glb".into()),
+                    appearance: Appearance::Model {
+                        path: "models/hut.glb".into()
+                    },
                     position: DVec3::new(12.0, 0.0, -4.0),
                     rotation: DQuat::IDENTITY,
                 },
@@ -195,7 +197,7 @@ fn an_entity_is_a_shape_or_a_model() {
         ),
         ("\"box\"", "\"sphere\"", "unknown variant `sphere`"),
     ] {
-        assert_error("form", &sample_with(from, to), &[problem]);
+        assert_error("appearance", &sample_with(from, to), &[problem]);
     }
 }
 

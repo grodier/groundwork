@@ -15,20 +15,22 @@ pub struct Scene {
 pub struct Entity {
     pub id: String,
     pub name: String,
-    pub form: Form,
+    pub appearance: Appearance,
     /// The centre of a shape's base, or a model's own origin.
     pub position: DVec3,
     pub rotation: DQuat,
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Form {
+pub enum Appearance {
     Box {
         size: DVec3,
         srgb_color: [u8; 3],
     },
-    /// A path relative to the scene file.
-    Model(String),
+    Model {
+        /// Relative to the scene file.
+        path: String,
+    },
 }
 
 #[derive(Debug, PartialEq)]

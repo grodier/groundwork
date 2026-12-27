@@ -1,23 +1,40 @@
 use std::{collections::HashSet, error::Error};
 
 use glam::{DQuat, DVec3, EulerRot};
-use serde::{Deserialize, Deserializer, de};
+use serde::Deserialize;
 
-use crate::{Entity, Form, Scene, Viewpoint};
+use crate::{Appearance, Entity, Scene, Viewpoint};
 
-const FORMAT: u64 = 1;
+const FORMAT_VERSION: u64 = 1;
 
 #[derive(Deserialize)]
 struct FormatCheck {
-    #[serde(rename = "format", deserialize_with = "check_format")]
-    _format: (),
+    #[serde(rename = "format")]
+    _format: KnownFormat,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "u64")]
+struct KnownFormat;
+
+impl TryFrom<u64> for KnownFormat {
+    type Error = String;
+
+    fn try_from(version: u64) -> Result<Self, String> {
+        if version == FORMAT_VERSION {
+            return Ok(Self);
+        }
+        Err(format!(
+            "this program reads scene format {FORMAT_VERSION}, but the file is format {version}"
+        ))
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedScene<'a> {
     #[serde(rename = "format")]
-    _format: u64,
+    _format: KnownFormat,
     #[serde(borrow)]
     entities: Vec<SavedEntity<'a>>,
     viewpoints: Vec<SavedViewpoint>,
@@ -30,8 +47,7 @@ struct SavedEntity<'a> {
     name: String,
     shape: Option<SavedShape>,
     size: Option<[f64; 3]>,
-    #[serde(default, deserialize_with = "parse_color")]
-    color: Option<[u8; 3]>,
+    color: Option<SavedColor>,
     model: Option<String>,
     position: [f64; 3],
     #[serde(default)]
@@ -42,6 +58,26 @@ struct SavedEntity<'a> {
 #[serde(rename_all = "lowercase")]
 enum SavedShape {
     Box,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct SavedColor([u8; 3]);
+
+impl TryFrom<String> for SavedColor {
+    type Error = String;
+
+    fn try_from(color: String) -> Result<Self, String> {
+        let rgb = color
+            .strip_prefix('#')
+            .filter(|digits| {
+                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+            })
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or_else(|| format!("`{color}` isn't a colour like `#5a8f4e`"))?;
+        let [_, red, green, blue] = rgb.to_be_bytes();
+        Ok(Self([red, green, blue]))
+    }
 }
 
 #[derive(Deserialize)]
@@ -76,7 +112,7 @@ pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
         }
         entities.push(Entity {
             id: id.to_owned(),
-            form: form(&entity, json)?,
+            appearance: appearance(&entity, json)?,
             name: entity.name,
             position: DVec3::from(entity.position),
             rotation: quaternion_from_degrees(entity.rotation),
@@ -97,40 +133,19 @@ pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
     })
 }
 
-fn check_format<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
-    let format = u64::deserialize(deserializer)?;
-    if format == FORMAT {
-        return Ok(());
-    }
-    Err(de::Error::custom(format!(
-        "this program reads scene format {FORMAT}, but the file is format {format}"
-    )))
-}
-
-fn form(entity: &SavedEntity, json: &str) -> Result<Form, String> {
-    match (&entity.shape, entity.size, entity.color, &entity.model) {
-        (Some(SavedShape::Box), Some(size), Some(srgb_color), None) => Ok(Form::Box {
+fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
+    match (&entity.shape, entity.size, &entity.color, &entity.model) {
+        (Some(SavedShape::Box), Some(size), Some(color), None) => Ok(Appearance::Box {
             size: DVec3::from(size),
-            srgb_color,
+            srgb_color: color.0,
         }),
-        (None, None, None, Some(model)) => Ok(Form::Model(model.clone())),
+        (None, None, None, Some(path)) => Ok(Appearance::Model { path: path.clone() }),
         _ => Err(format!(
             "`{}` at line {} needs either a shape with a size and color, or a model alone",
             entity.name,
             line_of(entity.id, json)
         )),
     }
-}
-
-fn parse_color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[u8; 3]>, D::Error> {
-    let color = String::deserialize(deserializer)?;
-    let rgb = color
-        .strip_prefix('#')
-        .filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))
-        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
-        .ok_or_else(|| de::Error::custom(format!("`{color}` isn't a colour like `#5a8f4e`")))?;
-    let [_, red, green, blue] = rgb.to_be_bytes();
-    Ok(Some([red, green, blue]))
 }
 
 fn quaternion_from_degrees(degrees: [f64; 3]) -> DQuat {

@@ -1,6 +1,6 @@
 use std::{env, error::Error, path::Path, process::ExitCode};
 
-use world::Form;
+use world::{Appearance, Entity};
 
 const HELP: &str = "\
 Usage: groundwork [OPTION]
@@ -66,25 +66,29 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
 
 fn list(file: &str) -> Result<(), Box<dyn Error>> {
     let entities = world::read_scene(Path::new(file))?.entities;
-    let rows: Vec<[String; 4]> = entities
-        .into_iter()
-        .map(|entity| {
-            let form = match entity.form {
-                Form::Box { .. } => "box".to_owned(),
-                Form::Model(path) => path,
-            };
-            [entity.id, entity.name, form, entity.position.to_string()]
-        })
-        .collect();
-    let width = |column: usize| {
-        let widths = rows.iter().map(|row| row[column].chars().count());
-        widths.max().unwrap_or(0)
-    };
-    let (name_width, form_width) = (width(1), width(2));
-    for [id, name, form, position] in &rows {
-        println!("{id}  {name:name_width$}  {form:form_width$}  {position}");
+    let mut name_width = 0;
+    let mut appearance_width = 0;
+    for entity in &entities {
+        name_width = name_width.max(entity.name.chars().count());
+        appearance_width = appearance_width.max(shape_or_model(entity).chars().count());
+    }
+    for entity in &entities {
+        println!(
+            "{}  {:name_width$}  {:appearance_width$}  {}",
+            entity.id,
+            entity.name,
+            shape_or_model(entity),
+            entity.position
+        );
     }
     Ok(())
+}
+
+fn shape_or_model(entity: &Entity) -> &str {
+    match &entity.appearance {
+        Appearance::Box { .. } => "box",
+        Appearance::Model { path } => path,
+    }
 }
 
 fn picture(file: &str, width: u32, height: u32) -> Result<(), Box<dyn Error>> {
