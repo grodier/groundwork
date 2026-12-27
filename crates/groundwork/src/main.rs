@@ -76,8 +76,11 @@ fn list(file: &str) -> Result<(), Box<dyn Error>> {
             [entity.id, entity.name, form, entity.position.to_string()]
         })
         .collect();
-    let width = |column: usize| rows.iter().map(|row| row[column].chars().count()).max();
-    let (name_width, form_width) = (width(1).unwrap_or(0), width(2).unwrap_or(0));
+    let width = |column: usize| {
+        let widths = rows.iter().map(|row| row[column].chars().count());
+        widths.max().unwrap_or(0)
+    };
+    let (name_width, form_width) = (width(1), width(2));
     for [id, name, form, position] in &rows {
         println!("{id}  {name:name_width$}  {form:form_width$}  {position}");
     }

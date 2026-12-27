@@ -30,7 +30,8 @@ struct SavedEntity<'a> {
     name: String,
     shape: Option<SavedShape>,
     size: Option<[f64; 3]>,
-    color: Option<&'a str>,
+    #[serde(default, deserialize_with = "parse_color")]
+    color: Option<[u8; 3]>,
     model: Option<String>,
     position: [f64; 3],
     #[serde(default)]
@@ -52,30 +53,33 @@ struct SavedViewpoint {
 }
 
 pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
-    // A newer format may have fields this program would call mistakes, so its version is read first.
     serde_json::from_str::<FormatCheck>(json)?;
     let saved: SavedScene = serde_json::from_str(json)?;
 
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids = HashSet::new();
     let mut entities = Vec::new();
     for entity in saved.entities {
         let id = entity.id;
-        if let Some(first) = ids.get(id) {
+        let problem = if !is_id(id) {
+            Some("isn't 16 lowercase letters and digits".to_owned())
+        } else {
+            ids.replace(id)
+                .map(|first| format!("is already used at line {}", line_of(first, json)))
+        };
+        if let Some(problem) = problem {
             return Err(format!(
-                "the ID `{id}` at line {} is already used at line {}. Here's a fresh one: {}",
+                "the ID `{id}` at line {} {problem}. Here's a fresh one: {}",
                 line_of(id, json),
-                line_of(first, json),
                 fresh_id()?
             )
             .into());
         }
-        ids.insert(id);
         entities.push(Entity {
             id: id.to_owned(),
             form: form(&entity, json)?,
             name: entity.name,
             position: DVec3::from(entity.position),
-            rotation: rotation(entity.rotation),
+            rotation: quaternion_from_degrees(entity.rotation),
         });
     }
     let viewpoints = saved
@@ -105,14 +109,9 @@ fn check_format<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Err
 
 fn form(entity: &SavedEntity, json: &str) -> Result<Form, String> {
     match (&entity.shape, entity.size, entity.color, &entity.model) {
-        (Some(SavedShape::Box), Some(size), Some(color), None) => Ok(Form::Box {
+        (Some(SavedShape::Box), Some(size), Some(srgb_color), None) => Ok(Form::Box {
             size: DVec3::from(size),
-            srgb_color: parse_color(color).ok_or_else(|| {
-                format!(
-                    "`{color}` at line {} isn't a colour like `#5a8f4e`",
-                    line_of(color, json)
-                )
-            })?,
+            srgb_color,
         }),
         (None, None, None, Some(model)) => Ok(Form::Model(model.clone())),
         _ => Err(format!(
@@ -123,33 +122,42 @@ fn form(entity: &SavedEntity, json: &str) -> Result<Form, String> {
     }
 }
 
-fn parse_color(color: &str) -> Option<[u8; 3]> {
-    let digits = color.strip_prefix('#')?;
-    if digits.len() != 6 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-        return None;
-    }
-    let [_, red, green, blue] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
-    Some([red, green, blue])
+fn parse_color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[u8; 3]>, D::Error> {
+    let color = String::deserialize(deserializer)?;
+    let digits = color.strip_prefix('#').filter(|digits| {
+        digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+    });
+    let Some(Ok(rgb)) = digits.map(|digits| u32::from_str_radix(digits, 16)) else {
+        return Err(de::Error::custom(format!(
+            "`{color}` isn't a colour like `#5a8f4e`"
+        )));
+    };
+    let [_, red, green, blue] = rgb.to_be_bytes();
+    Ok(Some([red, green, blue]))
 }
 
-/// The turn comes first, then the tilt, then the roll, each about the entity's own axes.
-fn rotation(degrees: [f64; 3]) -> DQuat {
+fn quaternion_from_degrees(degrees: [f64; 3]) -> DQuat {
     let [tilt, turn, roll] = degrees.map(f64::to_radians);
     DQuat::from_euler(EulerRot::YXZ, turn, tilt, roll)
 }
 
-/// `value` must be a slice of `json`.
-fn line_of(value: &str, json: &str) -> usize {
-    let start = value.as_ptr().addr() - json.as_ptr().addr();
+fn line_of(slice_of_json: &str, json: &str) -> usize {
+    let start = slice_of_json.as_ptr().addr() - json.as_ptr().addr();
     1 + json[..start].matches('\n').count()
 }
 
+fn is_id(id: &str) -> bool {
+    id.len() == 16
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+}
+
 fn fresh_id() -> Result<String, getrandom::Error> {
-    const CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)?;
     Ok(bytes
-        .map(|byte| char::from(CHARACTERS[usize::from(byte) % CHARACTERS.len()]))
         .iter()
+        .filter_map(|byte| char::from_digit(u32::from(byte % 36), 36))
         .collect())
 }

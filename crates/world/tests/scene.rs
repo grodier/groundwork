@@ -80,7 +80,6 @@ fn reads_everything_in_a_scene() {
 
 #[test]
 fn turns_then_tilts_then_rolls() {
-    // An aeroplane facing +Z turns to face +X, dives to face down, then rolls.
     for (rotation, nose, top) in [
         ("[0, 90, 0]", DVec3::X, DVec3::Y),
         ("[90, 90, 0]", DVec3::NEG_Y, DVec3::X),
@@ -147,6 +146,22 @@ fn a_repeated_id_offers_a_fresh_one() {
 }
 
 #[test]
+fn an_id_is_16_lowercase_letters_and_digits() {
+    for id in [
+        "",
+        "hut",
+        "p7d2n5r8y1b6h3fjk",
+        "P7D2N5R8Y1B6H3FJ",
+        "p7d2n5r8-1b6h3fj",
+    ] {
+        let problem = format!(
+            "the ID `{id}` at line 6 isn't 16 lowercase letters and digits. Here's a fresh one: "
+        );
+        assert_error("id", &sample_with("p7d2n5r8y1b6h3fj", id), &[&problem]);
+    }
+}
+
+#[test]
 fn an_unknown_format_comes_before_any_other_error() {
     let version_2 = sample_with("\"format\": 1", "\"format\": 2");
     let version_2_last =
@@ -192,7 +207,7 @@ fn an_entity_is_a_shape_or_a_model() {
 #[test]
 fn a_color_is_six_hex_digits() {
     for color in ["green", "#5a8f4", "#5a8f4g", "#+a8f4e", "5a8f4e"] {
-        let problem = format!("`{color}` at line 5 isn't a colour like `#5a8f4e`");
+        let problem = format!("`{color}` isn't a colour like `#5a8f4e` at line 5 ");
         assert_error("color", &sample_with("#5a8f4e", color), &[&problem]);
     }
 }
