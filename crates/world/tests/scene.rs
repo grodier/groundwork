@@ -133,13 +133,7 @@ fn a_repeated_id_offers_a_fresh_one() {
             problem,
             "the ID `k3v9x2m7q4t8w1zc` at line 6 is already used at line 4. Here's a fresh one:"
         );
-        assert_eq!(fresh_id.len(), 16);
-        assert!(
-            fresh_id
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit()),
-            "{fresh_id}"
-        );
+        read("pasted", &sample_with("p7d2n5r8y1b6h3fj", fresh_id)).unwrap();
         fresh_ids.push(fresh_id.to_owned());
     }
     assert_ne!(fresh_ids[0], fresh_ids[1]);
@@ -153,6 +147,7 @@ fn an_id_is_16_lowercase_letters_and_digits() {
         "p7d2n5r8y1b6h3fjk",
         "P7D2N5R8Y1B6H3FJ",
         "p7d2n5r8-1b6h3fj",
+        "p7d2n5r8y1b6h3é",
     ] {
         let problem = format!(
             "the ID `{id}` at line 6 isn't 16 lowercase letters and digits. Here's a fresh one: "

@@ -124,14 +124,11 @@ fn form(entity: &SavedEntity, json: &str) -> Result<Form, String> {
 
 fn parse_color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[u8; 3]>, D::Error> {
     let color = String::deserialize(deserializer)?;
-    let digits = color.strip_prefix('#').filter(|digits| {
-        digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
-    });
-    let Some(Ok(rgb)) = digits.map(|digits| u32::from_str_radix(digits, 16)) else {
-        return Err(de::Error::custom(format!(
-            "`{color}` isn't a colour like `#5a8f4e`"
-        )));
-    };
+    let rgb = color
+        .strip_prefix('#')
+        .filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        .ok_or_else(|| de::Error::custom(format!("`{color}` isn't a colour like `#5a8f4e`")))?;
     let [_, red, green, blue] = rgb.to_be_bytes();
     Ok(Some([red, green, blue]))
 }
