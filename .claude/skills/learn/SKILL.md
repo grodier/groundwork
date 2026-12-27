@@ -12,10 +12,10 @@ Leave George one page that answers it, listed on the contents page, and reply wi
 ## 1. Check it can start
 
 - If an open PR changes files in `learn/`, stop and ask George to merge it first. Otherwise your contents page would drop its page.
+- Fetch main and work on a new branch from it.
 - Pick the kind:
   - **slice**: what one slice or PR did. It's history, so never replace one.
   - **engine**: everything else. If one in `learn/` already answers the question, ask George whether to update it. An update replaces that file, with a new date and commit.
-- Fetch main and work on a new branch from it.
 - Pick the commit the page describes. It goes in every link and in the footer, and it comes from main so that links outlive branches:
   - an engine page describes the latest commit on main;
   - a slice page describes the commit on main where that slice was merged;
