@@ -195,6 +195,7 @@ fn an_entity_is_a_shape_or_a_model() {
             "",
             "`ground` at line 4 needs either",
         ),
+        ("\"#5a8f4e\"", "null", "`ground` at line 4 needs either"),
         ("\"box\"", "\"sphere\"", "unknown variant `sphere`"),
     ] {
         assert_error("appearance", &sample_with(from, to), &[problem]);
