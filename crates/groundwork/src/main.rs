@@ -1,20 +1,71 @@
-use std::{env, process::ExitCode};
+use std::{env, error::Error, path::Path, process::ExitCode};
 
 const HELP: &str = "\
 Usage: groundwork [OPTION]
+       groundwork picture <file.png> [--size <width>x<height>]
+
+Commands:
+  picture        Draw the sky and save it, without opening a window
 
 Options:
+  --size         Size of the picture in pixels [default: 1280x720]
   -h, --help     Print help
   -V, --version  Print version";
 
+enum Problem {
+    Usage(String),
+    Failed(Box<dyn Error>),
+}
+
 fn main() -> ExitCode {
-    match env::args().nth(1).as_deref() {
-        None | Some("-h" | "--help") => println!("{HELP}"),
-        Some("-V" | "--version") => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
-        Some(argument) => {
-            eprintln!("Unknown argument: {argument}\n\n{HELP}");
-            return ExitCode::from(2);
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match run(&arguments) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Problem::Usage(message)) => {
+            eprintln!("{message}\n\n{HELP}");
+            ExitCode::from(2)
+        }
+        Err(Problem::Failed(error)) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
         }
     }
-    ExitCode::SUCCESS
+}
+
+fn run(arguments: &[&str]) -> Result<(), Problem> {
+    match arguments {
+        [] | ["-h" | "--help", ..] | ["picture", "-h" | "--help"] => println!("{HELP}"),
+        ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
+        ["picture", file] if !file.starts_with('-') => {
+            picture(file, 1280, 720).map_err(Problem::Failed)?;
+        }
+        ["picture", file, "--size", size] if !file.starts_with('-') => {
+            let Some((width, height)) = parse_size(size) else {
+                return Err(Problem::Usage(format!("Not a size: {size}")));
+            };
+            picture(file, width, height).map_err(Problem::Failed)?;
+        }
+        ["picture", ..] => {
+            return Err(Problem::Usage(
+                "`picture` takes a file, then an optional --size".into(),
+            ));
+        }
+        [argument, ..] => {
+            return Err(Problem::Usage(format!("Unknown argument: {argument}")));
+        }
+    }
+    Ok(())
+}
+
+fn picture(file: &str, width: u32, height: u32) -> Result<(), Box<dyn Error>> {
+    let picture = render::draw_picture(width, height)?;
+    tools::save_png(Path::new(file), width, height, &picture.rgba_pixels)?;
+    println!("Drew {file} with {}", picture.driver);
+    Ok(())
+}
+
+fn parse_size(size: &str) -> Option<(u32, u32)> {
+    let (width, height) = size.split_once('x')?;
+    Some((width.parse().ok()?, height.parse().ok()?))
 }
