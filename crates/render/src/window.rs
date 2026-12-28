@@ -4,22 +4,20 @@ use ash::{khr, vk};
 
 use crate::{
     Result, WHOLE_IMAGE, fill_with_sky,
-    gpu::{Gpu, Instance, Messages, Surface},
+    gpu::{Gpu, Surface, ValidationMessages, Vulkan},
 };
 
-/// Draws in a window that another crate opened. Debug builds check every Vulkan call and return
-/// an error if one is wrong.
+/// Debug builds check every Vulkan call and return an error if one is wrong.
 pub struct WindowRenderer {
-    messages: Messages,
+    messages: ValidationMessages,
     gpu: Gpu,
     surface: Surface,
     format: vk::SurfaceFormatKHR,
-    loader: khr::swapchain::Device,
+    swapchain_loader: khr::swapchain::Device,
     swapchain: vk::SwapchainKHR,
     images: Vec<WindowImage>,
-    fits: Option<(u32, u32)>,
+    swapchain_size: Option<(u32, u32)>,
     frames: [Frame; 2],
-    next_frame: usize,
 }
 
 struct WindowImage {
@@ -31,26 +29,26 @@ struct WindowImage {
 struct Frame {
     commands: vk::CommandBuffer,
     image_free: vk::Semaphore,
-    drawn: vk::Fence,
+    finished: vk::Fence,
 }
 
 impl WindowRenderer {
     /// `create_surface` is given a `VkInstance` and returns a `VkSurfaceKHR`.
     ///
     /// # Safety
-    /// The surface must belong to that instance, and its window must stay open until the renderer
-    /// is closed.
+    /// The surface must belong to the instance passed to `create_surface`, and its window must stay
+    /// open until the renderer is closed or dropped.
     pub unsafe fn new(
         instance_extensions: Vec<String>,
         create_surface: impl FnOnce(u64) -> Result<u64>,
     ) -> Result<Self> {
-        let messages = Messages::default();
+        let messages = ValidationMessages::default();
         let renderer = Self::start(&messages, instance_extensions, create_surface);
         messages.check(renderer)
     }
 
     fn start(
-        messages: &Messages,
+        messages: &ValidationMessages,
         instance_extensions: Vec<String>,
         create_surface: impl FnOnce(u64) -> Result<u64>,
     ) -> Result<Self> {
@@ -58,9 +56,9 @@ impl WindowRenderer {
             .into_iter()
             .map(CString::new)
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        let instance = Instance::new(messages, &extensions)?;
-        let surface = Surface::new(instance.clone(), create_surface)?;
-        let gpu = Gpu::new(instance.clone(), Some(&surface))?;
+        let vulkan = Vulkan::new(messages, &extensions)?;
+        let surface = Surface::new(vulkan.clone(), create_surface)?;
+        let gpu = Gpu::new(vulkan.clone(), Some(&surface))?;
         let format = unsafe {
             surface
                 .loader
@@ -74,15 +72,14 @@ impl WindowRenderer {
 
         let mut renderer = Self {
             messages: messages.clone(),
-            loader: gpu.swapchain_loader(),
+            swapchain_loader: khr::swapchain::Device::new(&vulkan.instance, &gpu.device),
             gpu,
             surface,
             format,
             swapchain: vk::SwapchainKHR::null(),
             images: vec![],
-            fits: None,
+            swapchain_size: None,
             frames: Default::default(),
-            next_frame: 0,
         };
         for frame in &mut renderer.frames {
             frame.commands = renderer.gpu.allocate_command_buffer()?;
@@ -91,7 +88,7 @@ impl WindowRenderer {
                     .gpu
                     .device
                     .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?;
-                frame.drawn = renderer.gpu.device.create_fence(
+                frame.finished = renderer.gpu.device.create_fence(
                     &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
                     None,
                 )?;
@@ -104,31 +101,33 @@ impl WindowRenderer {
         &self.gpu.driver
     }
 
-    /// Takes the window's size in pixels. Waits for the screen's refresh.
+    /// Takes the window's size in pixels. Waits for the screen's refresh, but draws nothing if no
+    /// image is free within a tenth of a second, as can happen on the Mac while the window is
+    /// covered.
     pub fn draw(&mut self, width: u32, height: u32) -> Result<()> {
         let result = self.draw_frame((width, height));
         self.messages.check(result)
     }
 
-    /// Dropping the renderer closes it too, but hides anything Vulkan complains about.
-    pub fn close(self) -> Result<()> {
+    /// Adds anything Vulkan complains about while closing to `drawn`. Dropping the renderer closes it
+    /// too, but hides those complaints.
+    pub fn close(self, drawn: Result<()>) -> Result<()> {
         let messages = self.messages.clone();
         drop(self);
-        messages.check(Ok(()))
+        messages.check(drawn)
     }
 
     fn draw_frame(&mut self, size: (u32, u32)) -> Result<()> {
-        if self.fits != Some(size) {
-            self.fit(size)?;
+        if self.swapchain_size != Some(size) {
+            self.rebuild_swapchain(size)?;
         }
         let device = &self.gpu.device;
-        let frame = &self.frames[self.next_frame];
+        let frame = &self.frames[0];
         unsafe {
-            device.wait_for_fences(&[frame.drawn], true, u64::MAX)?;
+            device.wait_for_fences(&[frame.finished], true, u64::MAX)?;
 
-            // On the Mac, a covered window may have no free image until it's uncovered.
             const A_TENTH_OF_A_SECOND: u64 = 100_000_000;
-            let (index, mut outdated) = match self.loader.acquire_next_image(
+            let (index, mut outdated) = match self.swapchain_loader.acquire_next_image(
                 self.swapchain,
                 A_TENTH_OF_A_SECOND,
                 frame.image_free,
@@ -137,7 +136,7 @@ impl WindowRenderer {
                 Ok(image) => image,
                 Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => return Ok(()),
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    self.fits = None;
+                    self.swapchain_size = None;
                     return Ok(());
                 }
                 Err(error) => return Err(error.into()),
@@ -164,7 +163,7 @@ impl WindowRenderer {
             );
             device.end_command_buffer(frame.commands)?;
 
-            device.reset_fences(&[frame.drawn])?;
+            device.reset_fences(&[frame.finished])?;
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
@@ -177,9 +176,9 @@ impl WindowRenderer {
                     .signal_semaphore_infos(&[vk::SemaphoreSubmitInfo::default()
                         .semaphore(image.drawn)
                         .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)])],
-                frame.drawn,
+                frame.finished,
             )?;
-            outdated |= match self.loader.queue_present(
+            outdated |= match self.swapchain_loader.queue_present(
                 self.gpu.queue,
                 &vk::PresentInfoKHR::default()
                     .wait_semaphores(&[image.drawn])
@@ -190,15 +189,15 @@ impl WindowRenderer {
                 result => result?,
             };
             if outdated {
-                self.fits = None;
+                self.swapchain_size = None;
             }
         }
-        self.next_frame = (self.next_frame + 1) % self.frames.len();
+        self.frames.rotate_left(1);
         Ok(())
     }
 
-    fn fit(&mut self, size: (u32, u32)) -> Result<()> {
-        self.destroy_images()?;
+    fn rebuild_swapchain(&mut self, size: (u32, u32)) -> Result<()> {
+        self.destroy_swapchain()?;
         unsafe {
             let surface = self
                 .surface
@@ -208,11 +207,10 @@ impl WindowRenderer {
             if extent.width == u32::MAX {
                 (extent.width, extent.height) = size;
             }
-            self.swapchain = self.loader.create_swapchain(
+            self.swapchain = self.swapchain_loader.create_swapchain(
                 &vk::SwapchainCreateInfoKHR::default()
                     .surface(self.surface.handle)
-                    // One on screen, one being drawn and one being prepared.
-                    .min_image_count(surface.min_image_count.max(3))
+                    .min_image_count(surface.min_image_count.max(self.frames.len() as u32 + 1))
                     .image_format(self.format.format)
                     .image_color_space(self.format.color_space)
                     .image_extent(extent)
@@ -224,7 +222,7 @@ impl WindowRenderer {
                     .clipped(true),
                 None,
             )?;
-            for handle in self.loader.get_swapchain_images(self.swapchain)? {
+            for handle in self.swapchain_loader.get_swapchain_images(self.swapchain)? {
                 let drawn = self
                     .gpu
                     .device
@@ -232,30 +230,31 @@ impl WindowRenderer {
                 self.images.push(WindowImage { handle, drawn });
             }
         }
-        self.fits = Some(size);
+        self.swapchain_size = Some(size);
         Ok(())
     }
 
-    fn destroy_images(&mut self) -> Result<()> {
+    fn destroy_swapchain(&mut self) -> Result<()> {
         unsafe {
-            let finished = self.gpu.device.device_wait_idle();
-            self.loader.destroy_swapchain(self.swapchain, None);
+            let waited = self.gpu.device.device_wait_idle();
+            self.swapchain_loader
+                .destroy_swapchain(self.swapchain, None);
             self.swapchain = vk::SwapchainKHR::null();
             for image in self.images.drain(..) {
                 self.gpu.device.destroy_semaphore(image.drawn, None);
             }
-            Ok(finished?)
+            Ok(waited?)
         }
     }
 }
 
 impl Drop for WindowRenderer {
     fn drop(&mut self) {
-        let _ = self.destroy_images();
+        let _ = self.destroy_swapchain();
         for frame in &self.frames {
             unsafe {
                 self.gpu.device.destroy_semaphore(frame.image_free, None);
-                self.gpu.device.destroy_fence(frame.drawn, None);
+                self.gpu.device.destroy_fence(frame.finished, None);
             }
         }
     }

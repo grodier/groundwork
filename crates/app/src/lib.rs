@@ -1,16 +1,12 @@
-use std::error::Error;
+use std::{error::Error, time::Duration};
 
 use sdl3::{EventPump, event::Event, video::Window};
 
 use render::WindowRenderer;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
-
-/// Returns when the window is closed.
-pub fn open_window() -> Result<()> {
+pub fn run() -> Result<(), Box<dyn Error>> {
     let sdl = sdl3::init()?;
     let video = sdl.video()?;
-    // On the Mac, SDL would otherwise prefer MoltenVK if it finds it.
     video
         .vulkan_load_library(render::VULKAN_LIBRARY)
         .map_err(|error| {
@@ -36,18 +32,20 @@ pub fn open_window() -> Result<()> {
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let result = draw_until_closed(&window, &mut events, &mut renderer);
-    let closed = renderer.close();
-    result.and(closed)
+    let drawn = draw_until_closed(&window, &mut events, &mut renderer);
+    renderer.close(drawn)
 }
 
 fn draw_until_closed(
     window: &Window,
     events: &mut EventPump,
     renderer: &mut WindowRenderer,
-) -> Result<()> {
+) -> Result<(), Box<dyn Error>> {
     loop {
-        let next = window.is_minimized().then(|| events.wait_event());
+        let mut next = None;
+        if window.is_minimized() {
+            next = events.wait_event_timeout(Duration::from_millis(250));
+        }
         for event in next.into_iter().chain(events.poll_iter()) {
             if let Event::Quit { .. } = event {
                 return Ok(());

@@ -21,11 +21,10 @@ const NO_DRIVER: &str = if cfg!(target_os = "macos") {
     "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this."
 };
 
-/// What Vulkan complained about. Kept apart from the `Gpu`, because closing it can add more.
 #[derive(Clone, Default)]
-pub struct Messages(Rc<Mutex<Vec<String>>>);
+pub struct ValidationMessages(Rc<Mutex<Vec<String>>>);
 
-impl Messages {
+impl ValidationMessages {
     pub fn check<T>(&self, result: Result<T>) -> Result<T> {
         if self.0.lock().unwrap().is_empty() {
             return result;
@@ -39,16 +38,16 @@ impl Messages {
     }
 }
 
-pub struct Instance {
+pub struct Vulkan {
     entry: ash::Entry,
-    instance: ash::Instance,
+    pub instance: ash::Instance,
     debug: ext::debug_utils::Instance,
     messenger: vk::DebugUtilsMessengerEXT,
-    _messages: Messages,
+    _messages: ValidationMessages,
 }
 
-impl Instance {
-    pub fn new(messages: &Messages, window_extensions: &[CString]) -> Result<Rc<Self>> {
+impl Vulkan {
+    pub fn new(messages: &ValidationMessages, window_extensions: &[CString]) -> Result<Rc<Self>> {
         let mut layers = vec![];
         let mut extensions = vec![ext::debug_utils::NAME.as_ptr()];
         extensions.extend(window_extensions.iter().map(|name| name.as_ptr()));
@@ -103,7 +102,7 @@ impl Instance {
     }
 }
 
-impl Drop for Instance {
+impl Drop for Vulkan {
     fn drop(&mut self) {
         unsafe {
             self.debug
@@ -114,17 +113,17 @@ impl Drop for Instance {
 }
 
 pub struct Surface {
-    _instance: Rc<Instance>,
+    _vulkan: Rc<Vulkan>,
     pub loader: khr::surface::Instance,
     pub handle: vk::SurfaceKHR,
 }
 
 impl Surface {
-    pub fn new(instance: Rc<Instance>, create: impl FnOnce(u64) -> Result<u64>) -> Result<Self> {
+    pub fn new(vulkan: Rc<Vulkan>, create: impl FnOnce(u64) -> Result<u64>) -> Result<Self> {
         Ok(Self {
-            loader: khr::surface::Instance::new(&instance.entry, &instance.instance),
-            handle: vk::SurfaceKHR::from_raw(create(instance.instance.handle().as_raw())?),
-            _instance: instance,
+            loader: khr::surface::Instance::new(&vulkan.entry, &vulkan.instance),
+            handle: vk::SurfaceKHR::from_raw(create(vulkan.instance.handle().as_raw())?),
+            _vulkan: vulkan,
         })
     }
 }
@@ -136,7 +135,7 @@ impl Drop for Surface {
 }
 
 pub struct Gpu {
-    instance: Rc<Instance>,
+    vulkan: Rc<Vulkan>,
     pub physical: vk::PhysicalDevice,
     pub device: ash::Device,
     pub queue: vk::Queue,
@@ -145,20 +144,20 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn new(instance: Rc<Instance>, surface: Option<&Surface>) -> Result<Self> {
+    pub fn new(vulkan: Rc<Vulkan>, surface: Option<&Surface>) -> Result<Self> {
         let mut extensions = vec![];
         if surface.is_some() {
             extensions.push(khr::swapchain::NAME.as_ptr());
         }
         unsafe {
-            let (physical, queue_family, driver) = instance
+            let (physical, queue_family, driver) = vulkan
                 .instance
                 .enumerate_physical_devices()
                 .unwrap_or_default()
                 .into_iter()
-                .find_map(|physical| usable_driver(&instance.instance, physical, surface))
+                .find_map(|physical| usable_driver(&vulkan.instance, physical, surface))
                 .ok_or(NO_DRIVER)?;
-            let device = instance.instance.create_device(
+            let device = vulkan.instance.create_device(
                 physical,
                 &vk::DeviceCreateInfo::default()
                     .queue_create_infos(&[vk::DeviceQueueCreateInfo::default()
@@ -171,7 +170,7 @@ impl Gpu {
                 None,
             )?;
             let mut gpu = Self {
-                instance,
+                vulkan,
                 physical,
                 queue: device.get_device_queue(queue_family, 0),
                 device,
@@ -224,9 +223,9 @@ fn usable_driver(
         if cfg!(target_os = "macos") && name != "KosmicKrisp" {
             return None;
         }
-        let queue_family = (0..)
+        let (queue_family, _) = (0..)
             .zip(instance.get_physical_device_queue_family_properties(physical))
-            .position(|(index, family)| {
+            .find(|&(index, family)| {
                 let can_show = surface.is_none_or(|surface| {
                     surface
                         .loader
@@ -235,7 +234,7 @@ fn usable_driver(
                 });
                 can_show && family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
             })?;
-        Some((physical, queue_family as u32, name))
+        Some((physical, queue_family, name))
     }
 }
 
@@ -256,13 +255,9 @@ unsafe extern "system" fn keep_message(
 }
 
 impl Gpu {
-    pub fn swapchain_loader(&self) -> khr::swapchain::Device {
-        khr::swapchain::Device::new(&self.instance.instance, &self.device)
-    }
-
     pub fn max_image_side(&self) -> u32 {
         unsafe {
-            self.instance
+            self.vulkan
                 .instance
                 .get_physical_device_properties(self.physical)
         }
@@ -272,7 +267,8 @@ impl Gpu {
 
     pub fn create_image(
         &self,
-        extent: vk::Extent3D,
+        width: u32,
+        height: u32,
         usage: vk::ImageUsageFlags,
     ) -> Result<Image<'_>> {
         unsafe {
@@ -282,7 +278,11 @@ impl Gpu {
                     &vk::ImageCreateInfo::default()
                         .image_type(vk::ImageType::TYPE_2D)
                         .format(vk::Format::R8G8B8A8_SRGB)
-                        .extent(extent)
+                        .extent(vk::Extent3D {
+                            width,
+                            height,
+                            depth: 1,
+                        })
                         .mip_levels(1)
                         .array_layers(1)
                         .samples(vk::SampleCountFlags::TYPE_1)
@@ -330,7 +330,7 @@ impl Gpu {
     ) -> Result<vk::DeviceMemory> {
         unsafe {
             let types = self
-                .instance
+                .vulkan
                 .instance
                 .get_physical_device_memory_properties(self.physical);
             let index = types
@@ -421,16 +421,10 @@ mod tests {
     use super::*;
     use crate::WHOLE_IMAGE;
 
-    const ONE_PIXEL: vk::Extent3D = vk::Extent3D {
-        width: 1,
-        height: 1,
-        depth: 1,
-    };
-
     fn error_after(work: impl FnOnce(&Gpu) -> Result<()>) -> String {
-        let messages = Messages::default();
-        let result = Instance::new(&messages, &[])
-            .and_then(|instance| Gpu::new(instance, None))
+        let messages = ValidationMessages::default();
+        let result = Vulkan::new(&messages, &[])
+            .and_then(|vulkan| Gpu::new(vulkan, None))
             .and_then(|gpu| work(&gpu));
         messages.check(result).unwrap_err().to_string()
     }
@@ -450,7 +444,7 @@ mod tests {
     #[test]
     fn drawing_that_fails_partway_leaves_nothing_behind() {
         let error = error_after(|gpu| {
-            let _image = gpu.create_image(ONE_PIXEL, vk::ImageUsageFlags::TRANSFER_DST)?;
+            let _image = gpu.create_image(1, 1, vk::ImageUsageFlags::TRANSFER_DST)?;
             let _buffer = gpu.create_readable_buffer(4)?;
             Err("stopped partway".into())
         });
@@ -460,7 +454,7 @@ mod tests {
     #[test]
     fn using_an_image_without_waiting_is_an_error() {
         let error = error_after(|gpu| {
-            let image = gpu.create_image(ONE_PIXEL, vk::ImageUsageFlags::TRANSFER_DST)?;
+            let image = gpu.create_image(1, 1, vk::ImageUsageFlags::TRANSFER_DST)?;
             gpu.run_commands(|commands| unsafe {
                 let ready_to_fill = [vk::ImageMemoryBarrier2::default()
                     .image(image.handle)

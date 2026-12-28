@@ -47,7 +47,7 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
         ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
         ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
-        ["open"] => app::open_window().map_err(Problem::Failed)?,
+        ["open"] => app::run().map_err(Problem::Failed)?,
         ["open", ..] => return Err(Problem::Usage("`open` takes nothing after it".into())),
         ["picture", file] if !file.starts_with('-') => {
             picture(file, 1280, 720).map_err(Problem::Failed)?;
