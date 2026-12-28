@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>How quaternions rotate things</title>
-<meta name="claude:search" content="An illustrated explainer of quaternions for a programmer new to 3D. A slider turns a hut and shows its four numbers change at half the speed. It follows one point through both multiplications with real numbers, compares quaternions with three angles, and shows where the groundwork engine uses them.">
+<meta name="claude:search" content="A gentle, step by step explainer of quaternions for a programmer new to 3D, with no maths needed. Six steps around a 3D hut: put a stick through it, aim the stick, and watch x, y, z and w change as it turns. It then shows how the groundwork engine finds the axis from three angles, and where its code uses quaternions.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe)}
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe);--roof:light-dark(#7fb0c0,#3f6b7b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
@@ -18,115 +18,231 @@ a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,
 figure{margin:0}svg{width:100%;max-width:430px;height:auto;display:block}figcaption{font-size:15px;margin-top:8px}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:20px}
 pre{margin:0;padding:10px 12px;background:var(--soft);overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace}.src{font-size:14px}
-.controls{max-width:430px;margin-top:10px}.controls label{display:flex;justify-content:space-between;font-weight:700}
+.see{position:sticky;top:0;z-index:1;background:var(--sea);padding:8px 0 12px}
+#picture{touch-action:pan-y;cursor:grab}.line{stroke:currentColor;stroke-linejoin:round}
+.numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:430px;margin:0;font:700 16px/1.4 ui-monospace,Menlo,monospace}
+.numbers i{display:block;height:7px;background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat var(--bg);position:relative}.numbers b{position:absolute;inset-block:0;background:var(--mag)}.numbers div:last-child b{background:var(--ink)}
+.controls{display:flex;gap:10px;align-items:center;justify-content:space-between;max-width:430px;margin-top:12px}
+.try{display:grid;gap:12px;max-width:430px;margin-top:18px}.try label{display:block;font-weight:700}.try label span{display:flex;justify-content:space-between}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 input{width:100%;min-height:44px;margin:0;accent-color:var(--mag);cursor:pointer}
-.now{font:700 17px/1.5 ui-monospace,Menlo,monospace;margin:0}
-table{width:100%;max-width:430px;border-collapse:collapse;margin:0 0 14px;font-variant-numeric:tabular-nums}th,td{padding:7px 0 7px 8px;border-bottom:1px solid;text-align:right}th:first-child{text-align:left;padding-left:0}tbody th{font-weight:400}
-.code{margin:0 0 24px}.code pre{max-width:760px}
-input:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+table{width:100%;max-width:430px;border-collapse:collapse;margin:0 0 14px;font-variant-numeric:tabular-nums}th,td{padding:6px 0 6px 8px;border-bottom:1px solid;text-align:right}th:first-child{text-align:left;padding-left:0}tbody th{font-weight:400}
+.steps pre{margin:0 0 14px}.code{margin:0 0 24px}.code pre{max-width:760px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:disabled{opacity:.35;cursor:default}
+input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
 summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
-@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.two{display:block}.see{margin-bottom:16px}}
+@media(max-height:560px){.see{position:static}}
 </style></head><body>
 
 <header class="band sea"><div class="in"><h1>How quaternions rotate things</h1>
-<p class="lead">A quaternion is four numbers that store a line to turn around and how far to turn. To rotate a point, the program multiplies it by the quaternion on one side and by the opposite quaternion on the other. Each multiplication does half the turn.</p>
+<p class="lead">A quaternion says “spin around this stick, by this much”. Three of its four numbers are an arrow along the stick. The arrow’s length and the fourth number say how far to turn.</p>
 <div class="two">
-<figure><svg viewBox="0 0 364 206" role="img" aria-label="Left: a hut seen from above, turned 45 degrees anticlockwise, with a lantern in front of it. Right: a dial for the hut's quaternion, whose hand has turned half as far." fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" text-anchor="middle">
-<text x="92" y="16" font-weight="700">The hut, from above</text><text x="272" y="16" font-weight="700">Its quaternion</text>
-<g transform="translate(92 104)" fill="none" stroke="currentColor">
-<g opacity=".55"><path d="M-44-44H44V44H-44z" stroke-dasharray="4 4"/><circle cy="66" r="5"/></g>
-<g id="hut" transform="rotate(-45)"><path d="M-44-44H44V44H-44z" fill="var(--bg)" stroke-width="1.5"/><path d="M-12 44H12" stroke-width="6"/></g>
-<path id="first" d="M0 66A66 66 0 0 0 25.26 60.98" stroke-width="5"/>
-<path id="second" d="M25.26 60.98A66 66 0 0 0 46.67 46.67" stroke="var(--mag)" stroke-width="5"/>
-<circle id="lantern" cx="46.67" cy="46.67" r="8" fill="var(--mag)" stroke="none"/>
-</g>
-<g transform="translate(272 104)" fill="none" stroke="currentColor">
-<circle r="66" fill="var(--bg)" stroke-width="1.5"/><path d="M-66 0H66M0-66V66" opacity=".35"/>
-<path id="w" d="M0 0H60.98" stroke-width="5"/><path id="y" d="M60.98 0V-25.26" stroke="var(--mag)" stroke-width="5"/>
-<path id="hand" d="M0 0L60.98-25.26" stroke-width="2"/><circle id="tip" cx="60.98" cy="-25.26" r="5" fill="currentColor" stroke="none"/>
-</g>
-<text x="350" y="109">w</text><text x="272" y="33" fill="var(--mag)">y</text>
-<text id="hut-turn" x="92" y="200">turned 45°</text><text id="hand-turn" x="272" y="200">hand turned 22.5°</text>
-</svg>
-<div class="controls" hidden><label for="turn"><span>Turn the hut</span><output id="degrees" for="turn">45°</output></label><input id="turn" type="range" min="0" max="360" step="5" value="45" autocomplete="off"></div>
-<p class="now">x 0 &nbsp;y <span id="y-now">0.38</span> &nbsp;z 0 &nbsp;w <span id="w-now">0.92</span></p>
-<figcaption>The pink dot is a lantern in front of the door. The first multiplication takes it along the arc to where the colour changes, and the second takes it the rest of the way.</figcaption></figure>
+<figure class="see"><svg id="picture" viewBox="0 0 364 236" role="img" aria-label="A small hut in 3D, turned 45 degrees around an upright stick through its middle" fill="none" font-family="Overpass,system-ui,sans-serif" font-size="14" stroke-linecap="round"><path d="M113.1 173.4L169.8 143.0L250.9 164.3L194.2 194.7L113.1 173.4" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M194.2 194.7L250.9 164.3L250.9 106.1L194.2 136.5L194.2 194.7" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M194.2 136.5L250.9 106.1L210.4 61.9L153.6 92.2L194.2 136.5" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M153.6 92.2L210.4 61.9L169.8 84.9L113.1 115.3L153.6 92.2" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M113.1 115.3L169.8 84.9L169.8 143.0L113.1 173.4L113.1 115.3" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M113.1 173.4L194.2 194.7L194.2 136.5L153.6 92.2L113.1 115.3L113.1 173.4" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M169.8 143.0L250.9 164.3L250.9 106.1L210.4 61.9L169.8 84.9L169.8 143.0" class="line" stroke-dasharray="3 5" opacity=".28"></path><path d="M182.0 168.8L182.0 214.7" class="line" stroke-width="3"></path><path d="M239.3 125.7L222.2 89.2L173.4 58.8L190.6 95.3Z" style="fill:var(--roof)" class="line" stroke-width="1.5"></path><path d="M190.6 95.3L173.4 58.8L124.7 95.7L141.8 132.2Z" style="fill:var(--roof)" class="line" stroke-width="1.5"></path><path d="M141.8 132.2L124.7 95.7L124.7 153.8L141.8 190.3Z" style="fill:var(--soft)" class="line" stroke-width="1.5"></path><path d="M141.8 190.3L239.3 183.9L239.3 125.7L190.6 95.3L141.8 132.2Z" style="fill:var(--bg)" class="line" stroke-width="1.5"></path><path d="M176.0 188.1L205.2 186.1L205.2 146.4L176.0 148.3" fill="currentColor"></path><path d="M182.0 77.0L182.0 37.3" class="line" stroke-width="3"></path><path d="M163.1 65.8L167.5 66.7L172.4 67.4L177.4 67.9L182.6 68.0L187.7 67.8L192.7 67.3L197.5 66.5L201.9 65.5L205.7 64.2L209.0 62.7L211.7 61.0L213.6 59.2L214.7 57.3L215.0 55.4L214.5 53.5L213.2 51.6L211.1 49.8L208.4 48.2L204.9 46.7L200.9 45.5L196.5 44.5L191.6 43.8L186.6 43.4L181.4 43.3L176.3 43.5L171.3 43.9L166.5 44.7L162.1 45.8L158.3 47.0L155.0 48.5L152.3 50.2L150.4 52.0L149.3 53.9L149.0 55.8L149.5 57.8L150.8 59.7L152.9 61.4L155.6 63.1L159.1 64.5L163.1 65.8" class="line" opacity=".3"></path><path d="M163.1 65.8L163.6 65.9L164.1 66.0L164.7 66.2L165.3 66.3L165.8 66.4L166.4 66.5L167.0 66.6L167.5 66.7L168.1 66.8L168.7 66.9L169.3 67.0L169.9 67.1L170.5 67.2L171.1 67.3L171.7 67.4L172.4 67.4L173.0 67.5L173.6 67.6L174.2 67.6L174.9 67.7L175.5 67.7L176.1 67.8L176.8 67.8L177.4 67.9L178.0 67.9L178.7 67.9L179.3 67.9L180.0 68.0L180.6 68.0L181.3 68.0L181.9 68.0L182.6 68.0L183.2 68.0L183.9 68.0L184.5 68.0L185.2 67.9L185.8 67.9L186.5 67.9L187.1 67.8L187.7 67.8" class="line" stroke-width="3"></path><path d="M185.8 67.9L186.2 67.9" stroke="currentColor" stroke-width="3"></path><path d="M187.7 67.8L185.9 68.9L185.7 66.9Z" fill="currentColor"></path><path d="M182 126L182.0 101.6" stroke="var(--mag)" stroke-width="6"></path><path d="M182 92L188.6 104.0L175.4 104.0Z" fill="var(--mag)"></path><path d="M40.0 204.0L59.7 209.2" class="line" stroke-width="2"></path><text x="68.5" y="216.5" fill="currentColor" text-anchor="middle" font-weight="700">x</text><path d="M40.0 204.0L40.0 181.7" class="line" stroke-width="2"></path><text x="40.0" y="176.7" fill="currentColor" text-anchor="middle" font-weight="700">y</text><path d="M40.0 204.0L26.2 211.4" class="line" stroke-width="2"></path><text x="20.0" y="219.7" fill="currentColor" text-anchor="middle" font-weight="700">z</text><text x="356" y="228" fill="currentColor" text-anchor="end" font-weight="700">turned 45°</text></svg>
+<div class="numbers" id="numbers"><div>x <span>0</span><i><b style="left:50%;width:0%"></b></i></div><div>y <span>0.38</span><i><b style="left:50%;width:19%"></b></i></div><div>z <span>0</span><i><b style="left:50%;width:0%"></b></i></div><div>w <span>0.92</span><i><b style="left:50%;width:46%"></b></i></div></div>
+<div class="controls" hidden><button id="back">Back</button><span id="position" aria-live="polite"></span><button id="next">Next</button></div></figure>
 <div>
-<h3>The four numbers</h3>
-<p>However an object ends up facing, <a href="https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation">one spin around one line</a> gets it there. That line is the <b>axis</b>. A quaternion stores both:</p>
-<pre tabindex="0">x, y, z = axis × sin(half the angle)
-w       = cos(half the angle)</pre>
-<p><a class="src" href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L143-L148">from_axis_angle in glam, our maths library</a></p>
-<p>The hut in our sample scene turns 45° around the upright line, which is Y. So only y and w are used, and the dial can show them both.</p>
-<p>At 360° the hut is back where it started, but the hand is only halfway round: w is −1 where it was 1. Every rotation has two quaternions, one the negative of the other, and either works.</p>
+<ol class="steps" id="steps">
+<li><h3 tabindex="-1">Put a stick through it</h3>
+<p>A wheel spins on its axle. A door swings on its hinge. Every turn has a line like that, which stays still while everything else goes round it. It’s called the <b>axis</b>, but think of a stick.</p>
+<p>Here the stick goes straight up through the hut. The dashed hut shows where it started. So a turn needs two facts: <b>which way the stick points</b>, and <b>how far to go round it</b>.</p><p>Drag the picture sideways to look round it.</p></li>
+<li><h3 tabindex="-1">Three numbers aim the stick</h3>
+<p>The small arrows in the corner show our directions: <b>x</b> is right, <b>y</b> is up and <b>z</b> is towards you. To aim the stick, say how far it goes each way. Pointing right is x 1, y 0, z 0.</p>
+<p>Try the others. “Leaning” goes right as much as up, so x and y match. They’re 0.71 because the stick is always exactly 1 long, whichever way it points.</p>
+<p>The stick has a front end. Point your right thumb along it, and your fingers curl the way the hut turns.</p></li>
+<li><h3 tabindex="-1">The arrow grows as it turns</h3>
+<p>This is the clever part. A quaternion doesn’t keep the angle. It keeps a pink arrow along the stick, and the arrow’s length shows how far you’ve turned.</p>
+<p>No turn, no arrow. At 60° it’s half the stick. At half a turn, 180°, it fills the stick, because that’s as far from the start as you can get. After that you’re on the way back, so it shrinks.</p>
+<p><b>x, y and z are that arrow</b>: the stick’s three numbers, shrunk to the arrow’s length. Pick “Leaning”. The stick was 0.71, 0.71, 0, and at 60° the arrow is half that: 0.35, 0.35, 0.</p></li>
+<li><h3 tabindex="-1">w tells you which side of halfway</h3>
+<p>The arrow alone isn’t enough. It’s the same length at 90° and at 270°. The fourth number, <b>w</b>, tells them apart. It starts at 1, falls to 0 at half a turn, and then goes below 0.</p>
+<table><thead><tr><th>Turn</th><th>0°</th><th>90°</th><th>180°</th><th>270°</th><th>360°</th></tr></thead><tbody>
+<tr><th>Arrow</th><td>0</td><td>0.71</td><td>1</td><td>0.71</td><td>0</td></tr><tr><th>w</th><td>1</td><td>0.71</td><td>0</td><td>−0.71</td><td>−1</td></tr></tbody></table>
+<p>At 360° the hut is back where it started, but w is −1 instead of 1. Every rotation has two sets of numbers like this, and both work.</p></li>
+<li><h3 tabindex="-1">Who decides the axis?</h3>
+<p>Sometimes you do: a door’s hinge is its axis. In our scene files nobody picks one. You write a <b>tilt</b>, a <b>turn</b> and a <b>roll</b>, and each has an obvious stick: right, up and towards you.</p>
+<p>The program makes a quaternion for each and multiplies them together. Out comes one quaternion, with one stick. That always works: however many turns you add up, <a href="https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation">a single turn gets you to the same place</a>.</p>
+<p>Here the hut turned 90° and then tilted 90°. That equals one turn of 120° around a leaning stick. Drag “Replay as one turn” to check.</p></li>
+<li><h3 tabindex="-1">Then it moves every point</h3>
+<p>To turn the hut, the program turns each of its corners the same way. Follow one point, the dot in front of the door. It gets multiplied twice, once on each side:</p>
+<pre tabindex="0">quaternion × point × opposite</pre>
+<p>The opposite is the same quaternion with its arrow flipped. The first multiplication takes the point half the way (dark) but can knock it a little off course. The second takes it the rest of the way (pink) and puts that right.</p>
+<p>You never do these sums. The maths library does.</p></li>
+</ol>
+<div class="try" id="try" hidden>
+<div class="pick" id="pick" role="group" aria-label="Aim the stick"><button data-aim="0,1,0">Up</button><button data-aim="1,0,0">Right</button><button data-aim="0,0,1">Towards you</button><button data-aim="1,1,0">Leaning</button></div>
+<label id="spin"><span>How far to turn <output></output></span><input type="range" min="0" max="360" step="5" autocomplete="off"></label>
+<label class="angle"><span>Tilt <output></output></span><input type="range" min="-180" max="180" step="5" autocomplete="off"></label>
+<label class="angle"><span>Turn <output></output></span><input type="range" min="-180" max="180" step="5" autocomplete="off"></label>
+<label class="angle"><span>Roll <output></output></span><input type="range" min="-180" max="180" step="5" autocomplete="off"></label>
+<label id="replay"><span>Replay as one turn <output></output></span><input type="range" min="0" max="100" autocomplete="off"></label>
+</div>
 </div></div></div></header>
 
-<section class="band"><div class="in"><h2>One point, two multiplications</h2>
-<p>Say the lantern hangs 2 metres up and 3 metres in front of the hut’s middle. To multiply it by a quaternion, the program gives it a fourth number, 0. Then it works out <code>q&nbsp;×&nbsp;point&nbsp;×&nbsp;q⁻¹</code>, where <code>q⁻¹</code> is the opposite turn: <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L457-L464">the same quaternion with x, y and z negated</a>. Here it is at 45°:</p>
-<table><thead><tr><th>Lantern</th><th>x</th><th>y (up)</th><th>z</th><th>w</th></tr></thead><tbody>
-<tr><th>At the start</th><td>0</td><td>2</td><td>3</td><td>0</td></tr>
-<tr><th>After q ×</th><td>1.15</td><td>1.85</td><td>2.77</td><td>−0.77</td></tr>
-<tr><th>After × q⁻¹</th><td>2.12</td><td>2</td><td>2.12</td><td>0</td></tr></tbody></table>
-<p><b>Around the axis, the two add up.</b> Each swings the lantern 22.5°, in the same direction. That’s why a quaternion stores half the angle.</p>
-<p><b>Along the axis, they cancel.</b> The first one spoils the height, 1.85 instead of 2, and leaves −0.77 in w. The second one puts both right. A single multiplication by the full 45° would swing the lantern to the right place but hang it at 1.41 metres.</p>
-<p>In 2D there’s no height to spoil, so one multiplication is enough. 3Blue1Brown starts from that case and <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L20-L36">builds up to this one</a>. Its <a href="https://eater.net/quaternions">interactive lessons</a>, made with Ben Eater, go further.</p>
+<section class="band"><div class="in"><h2>Reading one at a glance</h2>
+<p>You’ll rarely need to, but it’s a good test of the idea. Here’s our sample hut, turned 45°:</p>
+<pre tabindex="0" style="max-width:430px">x 0   y 0.38   z 0   w 0.92</pre>
+<p style="margin-top:14px"><b>Which way does the stick point?</b> Only y has anything in it, so it points straight up.</p>
+<p><b>How far did it turn?</b> The arrow is short and w is near 1, so not far.</p>
+<p>In JavaScript, making one is four lines. <code>sin</code> and <code>cos</code> are what grow the arrow and shrink w. They use half the angle because the point gets multiplied twice, and each time does half the turn.</p>
+<pre tabindex="0" style="max-width:560px">const size = Math.sin(angle / 2)
+const w = Math.cos(angle / 2)
+const arrow = stick.map(n =&gt; n * size)
+return [...arrow, w]</pre>
+<p><a class="src" href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L143-L148">The same thing in glam, our maths library</a></p>
 </div></section>
 
-<section class="band sea"><div class="in"><h2>Why not keep three angles?</h2>
-<p>Angles are easy to read, and our scene files use them. They’re awkward for a program to work with:</p>
-<p><b>They need an agreed order.</b> Turn the hut 90° and then tilt it 90°, and its door faces the ground. Tilt it first and the door faces sideways. Three angles don’t say which was meant, so every program that reads them has to know. Godot’s guide <a href="https://docs.godotengine.org/en/stable/tutorials/3d/using_transforms.html#axis-order">warns about this first</a>. A quaternion is the finished rotation, so there’s nothing left to agree on. Order does still matter when you multiply two quaternions to combine them.</p>
-<p><b>They can jam.</b> Tilt the hut 90° and its front-to-back line stands upright. That’s the line it turns around, so turning and rolling become the same movement: <code>[90,&nbsp;30,&nbsp;0]</code> and <code>[90,&nbsp;0,&nbsp;-30]</code> are one rotation. This is <a href="https://en.wikipedia.org/wiki/Gimbal_lock">gimbal lock</a>. Our files hold angles, so anyone editing one can still run into it.</p>
-<p><b>Blending goes the wrong way.</b> Halfway between 350° and 10° should be 0°, but the average is 180°, facing backwards. Quaternions have a blend called <b>slerp</b>. It <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L692-L702">swaps one for its negative</a> when that makes the trip shorter, and gets 0°.</p>
-<p>A 3×3 matrix avoids the first two problems, but it takes nine numbers, and <a href="https://github.com/3b1b/captions/blob/main/2018/quaternions-and-3d-rotation/english/transcript.txt#L19">blending two is harder</a>.</p>
+<section class="band sea"><div class="in"><h2>Why not just use three angles?</h2>
+<p>Our scene files do, because they’re easy to read. Inside a program they cause trouble:</p>
+<p><b>They need an agreed order.</b> Turn then tilt isn’t the same as tilt then turn, and the angles don’t say which was meant. Godot’s guide <a href="https://docs.godotengine.org/en/stable/tutorials/3d/using_transforms.html#axis-order">warns about this first</a>. A quaternion is the finished rotation, so there’s nothing left to agree on.</p>
+<p><b>They can jam.</b> In step 5, leave tilt at 90° and move turn, then roll. Both spin the hut around the same upright line, so one of the three sliders is wasted. That’s <a href="https://en.wikipedia.org/wiki/Gimbal_lock">gimbal lock</a>.</p>
+<p><b>They blend badly.</b> Halfway between 350° and 10° should be 0°, but the average is 180°, facing backwards. Quaternions have a blend called <b>slerp</b> that <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L692-L702">takes the short way round</a>.</p>
 </div></section>
 
 <section class="band"><div class="in"><h2>Where ours are</h2>
-<div class="code"><h3>The file’s angles become a quaternion</h3>
-<p>The file holds tilt, turn and roll in degrees. <a href="https://github.com/grodier/groundwork/issues/2">Issue 2</a> chose that without saying why, probably because 45 is easier to type than 0.38 and 0.92. Reading the scene converts them. <code>YXZ</code> is the order we chose: turn, then tilt, then roll.</p>
+<div class="code"><h3>Three angles become one quaternion</h3>
+<p>This is step 5. <code>YXZ</code> is the order we chose: turn, then tilt, then roll. <a href="https://github.com/grodier/groundwork/issues/2">Issue 2</a> chose degrees for the file without saying why, probably because 45 is easier to type than 0.38 and 0.92.</p>
 <pre tabindex="0">fn quaternion_from_degrees(degrees: [f64; 3]) -&gt; DQuat {
     let [tilt, turn, roll] = degrees.map(f64::to_radians);
     DQuat::from_euler(EulerRot::YXZ, turn, tilt, roll)
 }</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/src/saved.rs#L151-L154">saved.rs, lines 151 to 154</a></div>
 <div class="code"><h3>Each entity keeps one</h3>
-<p><code>DQuat</code> is glam’s quaternion. The D is for double: each number is 64 bits.</p>
+<p>It only says which way the stick points. The stick always goes through the entity’s position, which for a box is the middle of its base. The picture above uses the hut’s middle, because it’s easier to see.</p>
 <pre tabindex="0">pub rotation: DQuat,</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/src/lib.rs#L21">lib.rs, line 21</a></div>
-<div class="code"><h3>Rotating is one <code>*</code></h3>
-<p>Only our tests rotate anything so far. This one checks that the hut’s front, which starts along Z, ends up at 45°. The first real use will be <a href="https://github.com/grodier/groundwork/issues/10">drawing a saved scene</a>.</p>
+<div class="code"><h3>Moving a point is one <code>*</code></h3>
+<p>That’s all of step 6. Only our tests do it so far. This one checks that the front of the hut ends up at 45°. <a href="https://github.com/grodier/groundwork/issues/10">Drawing a saved scene</a> will be the first real use.</p>
 <pre tabindex="0">assert!((rotation * DVec3::Z).abs_diff_eq(turned, 1e-12));</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/tests/scene.rs#L80">scene.rs, line 80</a></div>
-<div class="code"><h3>What the <code>*</code> does</h3>
-<p>glam doesn’t do two full multiplications. It uses a shorter sum with the same result. Here <code>b</code> is x, y and z, <code>b2</code> is their length squared, and <code>rhs</code> is the point.</p>
-<pre tabindex="0">rhs.mul(w * w - b2)
-    .add(b.mul(rhs.dot(b) * 2.0))
-    .add(b.cross(rhs).mul(w * 2.0))</pre><a class="src" href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L755-L760">mul_vec3 in glam, lines 755 to 760</a></div>
 <h3>The mistake to avoid</h3>
-<p>The four numbers aren’t angles, so don’t edit them one at a time. Squared and added up, they must come to 1. Double all four and the hut would come out four times bigger. glam <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/macros.rs#L1-L13">can check for this</a>, but we haven’t turned that on, so nothing would warn us. Rounding can also cause it, slowly, <a href="https://github.com/bitshifter/glam-rs/blob/d902673a966c181f5422b6e9b8ee3acf4f722fef/src/f64/dquat.rs#L28-L30">when quaternions are multiplied over and over</a>. We make each one once, so ours don’t drift.</p>
+<p>Don’t change one of the four numbers by itself. The arrow and w have to stay in balance, or the hut comes out the wrong size. Change the angles and make a new quaternion instead.</p>
+<p>Want to see how the multiplying works? 3Blue1Brown and Ben Eater’s <a href="https://eater.net/quaternions">interactive lessons</a> start gently and go much further.</p>
 </div></section>
 
-<section class="band sea"><div class="in"><h2>Try it</h2><p>Someone writes the hut’s rotation as <code>[0,&nbsp;405,&nbsp;0]</code>, which is 45° plus one full turn. Does the hut look any different? Are its four numbers the same?</p>
-<details><summary>Show the answer</summary><p>It looks exactly the same, but every number is negated: y is −0.38 and w is −0.92. The extra full turn moved the dial’s hand half a circle, to the opposite side. So to ask whether two entities face the same way, comparing their quaternions with <code>==</code> isn’t enough. Unity’s docs <a href="https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/quaternion/op-equality">give the same warning</a>.</p></details></div></section>
+<section class="band sea"><div class="in"><h2>Try it</h2><p>Another entity has x 0.71, y 0, z 0 and w 0.71. What happened to it?</p>
+<details><summary>Show the answer</summary><p>It fell flat on its front. Only x has anything in it, so the stick points right. An arrow of 0.71 with w at 0.71 is a quarter turn, 90°. In step 2, pick “Right” and turn it 90° to watch it tip over.</p></details></div></section>
 
-<footer class="band"><div class="in"><p>Written 27 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/d094eebf12e59dc64ece908889c9b84b546abdf5">d094eeb</a>. Covers <code>crates/world/src/saved.rs</code>, <code>crates/world/src/lib.rs</code> and <code>crates/world/tests/scene.rs</code>.</p>
+<footer class="band"><div class="in"><p>Written 28 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/d094eebf12e59dc64ece908889c9b84b546abdf5">d094eeb</a>. Covers <code>crates/world/src/saved.rs</code>, <code>crates/world/src/lib.rs</code> and <code>crates/world/tests/scene.rs</code>.</p>
 <p><a href="index.html">All pages</a></p></div></footer>
 
-<script type="application/json" id="learn">{"question": "How do quaternions rotate things?", "written": "2026-12-27", "kind": "engine", "commits": {"d094eebf12e59dc64ece908889c9b84b546abdf5": ["crates/world/src/saved.rs", "crates/world/src/lib.rs", "crates/world/tests/scene.rs"]}}</script>
+<script type="application/json" id="learn">{"question": "How do quaternions rotate things?", "written": "2026-12-28", "kind": "engine", "commits": {"d094eebf12e59dc64ece908889c9b84b546abdf5": ["crates/world/src/saved.rs", "crates/world/src/lib.rs", "crates/world/tests/scene.rs"]}}</script>
 <script>{
-const byId=id=>document.getElementById(id),slider=byId('turn'),radius=66;
-const put=(id,name,value)=>byId(id).setAttribute(name,value);
-const short=number=>(Math.round(number*100)/100).toFixed(2).replace('-','−').replace(/^(−?[01])\.00$/,'$1');
-const draw=()=>{
-  const degrees=+slider.value,half=degrees*Math.PI/360,y=Math.sin(half),w=Math.cos(half);
-  const place=angle=>[radius*Math.sin(angle),radius*Math.cos(angle)].map(n=>n.toFixed(2)).join(' ');
-  const arc=(from,to)=>`M${place(from)}A${radius} ${radius} 0 0 0 ${place(to)}`;
-  const [x,z]=place(2*half).split(' '),across=(radius*w).toFixed(2),up=(-radius*y).toFixed(2);
-  put('hut','transform',`rotate(${-degrees})`);
-  put('first','d',arc(0,half));put('second','d',arc(half,2*half));
-  put('lantern','cx',x);put('lantern','cy',z);
-  put('w','d',`M0 0H${across}`);put('y','d',`M${across} 0V${up}`);
-  put('hand','d',`M0 0L${across} ${up}`);put('tip','cx',across);put('tip','cy',up);
-  byId('hut-turn').textContent=`turned ${degrees}°`;byId('hand-turn').textContent=`hand turned ${degrees/2}°`;
-  byId('degrees').textContent=`${degrees}°`;slider.setAttribute('aria-valuetext',`${degrees} degrees`);
-  byId('y-now').textContent=short(y);byId('w-now').textContent=short(w);
+const byId=id=>document.getElementById(id),rad=degrees=>degrees*Math.PI/180;
+const add=(a,b)=>a.map((n,i)=>n+b[i]),scale=(a,k)=>a.map(n=>n*k),dot=(a,b)=>a.reduce((sum,n,i)=>sum+n*b[i],0);
+const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d],unit=a=>scale(a,1/Math.hypot(...a));
+
+// Quaternions are [x, y, z, w].
+const around=(stick,degrees)=>[...scale(stick,Math.sin(rad(degrees)/2)),Math.cos(rad(degrees)/2)];
+const multiply=(a,b)=>{
+  const [p,q]=[a.slice(0,3),b.slice(0,3)];
+  return [...add(add(scale(q,a[3]),scale(p,b[3])),cross(p,q)),a[3]*b[3]-dot(p,q)];
 };
-slider.oninput=draw;slider.closest('.controls').hidden=false;draw();
+const move=(q,point)=>multiply(multiply(q,[...point,0]),[-q[0],-q[1],-q[2],q[3]]).slice(0,3);
+
+// The hut is 3 wide, 3 deep and 3 tall, with its middle at 0. Its corners go round each wall in order.
+const front=[[-1.5,-1.4,1.5],[1.5,-1.4,1.5],[1.5,.5,1.5],[0,1.6,1.5],[-1.5,.5,1.5]],rear=front.map(([x,y])=>[x,y,-1.5]);
+const walls=[[0,1,'--soft'],[1,2,'--soft'],[2,3,'--roof'],[3,4,'--roof'],[4,0,'--soft']].map(([a,b,fill])=>({corners:[front[a],rear[a],rear[b],front[b]],fill}));
+walls.push({corners:front,fill:'--bg',door:[[-.45,-1.4,1.5],[.45,-1.4,1.5],[.45,-.1,1.5],[-.45,-.1,1.5]]},{corners:rear,fill:'--bg'});
+for(const wall of walls){
+  const [a,b,c]=wall.corners,out=unit(cross(add(b,scale(a,-1)),add(c,scale(a,-1))));
+  wall.away=dot(out,a)<0?scale(out,-1):out;
+}
+const sticks=2.9,lamp=[0,-.4,2.6];
+
+let step=1,view=35,aim=[0,1,0];
+const see=([x,y,z])=>{
+  const a=rad(view),p=rad(22),depth=x*Math.sin(a)+z*Math.cos(a);
+  return [x*Math.cos(a)-z*Math.sin(a),-(y*Math.cos(p)-depth*Math.sin(p)),y*Math.sin(p)+depth*Math.cos(p)];
+};
+const at=(point,middle=[182,126],size=33)=>{const [x,y]=see(point);return [middle[0]+x*size,middle[1]+y*size].map(n=>n.toFixed(1)).join(' ')};
+const path=(points,rest)=>`<path d="M${points.map(point=>at(point)).join('L')}" ${rest}/>`;
+const arrow=(from,to,colour,width)=>{
+  const [a,b]=[from,to].map(point=>at(point).split(' ').map(Number)),long=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(long<1)return '';
+  const [x,y]=[(b[0]-a[0])/long,(b[1]-a[1])/long],head=Math.min(12,long);
+  const side=k=>`${(b[0]-x*head-y*k*head*.55).toFixed(1)} ${(b[1]-y*head+x*k*head*.55).toFixed(1)}`;
+  return `<path d="M${a.join(' ')}L${(b[0]-x*head*.8).toFixed(1)} ${(b[1]-y*head*.8).toFixed(1)}" stroke="${colour}" stroke-width="${width}"/><path d="M${b.join(' ')}L${side(1)}L${side(-1)}Z" fill="${colour}"/>`;
+};
+const swing=(stick,from,to,point)=>Array.from({length:41},(_,i)=>move(around(stick,from+(to-from)*i/40),point));
+
+const spin=byId('spin').querySelector('input'),angles=[...document.querySelectorAll('.angle input')],replay=byId('replay').querySelector('input');
+const short=n=>(Math.round(n*100)/100).toFixed(2).replace('-','−').replace(/^(−?[01])\.00$/,'$1').replace('−0.00','0');
+const fromAngles=([tilt,turn,roll])=>multiply(multiply(around([0,1,0],turn),around([1,0,0],tilt)),around([0,0,1],roll));
+
+const draw=()=>{
+  let stick=aim,turned=+spin.value,whole=turned;
+  if(step===5){
+    const q=fromAngles(angles.map(input=>+input.value)),long=Math.hypot(...q.slice(0,3));
+    whole=long<1e-6?0:2*Math.atan2(long,q[3])*180/Math.PI;stick=long<1e-6?null:unit(q.slice(0,3));turned=whole*replay.value/100;
+  }
+  const q=around(stick??[0,1,0],turned),shown=step===2?[...stick,0]:q;
+  let art='';
+  for(const {corners} of walls)art+=path([...corners,corners[0]],'class="line" stroke-dasharray="3 5" opacity=".28"');
+  const ends=stick?[1,-1].map(k=>{
+    const local=move([-q[0],-q[1],-q[2],q[3]],scale(stick,k));
+    const [exit,wall]=walls.map(wall=>[dot(wall.away,wall.corners[0])/dot(wall.away,local),wall]).filter(([t])=>t>0).sort((a,b)=>a[0]-b[0])[0];
+    return {line:path([scale(stick,k*exit),scale(stick,k*sticks)],'class="line" stroke-width="3"'),near:see(move(q,wall.away))[2]>0};
+  }):[];
+  art+=ends.filter(end=>!end.near).map(end=>end.line).join('');
+  for(const {corners,fill,away,door} of walls){
+    if(see(move(q,away))[2]<=0)continue;
+    const turn=points=>points.map(point=>move(q,point));
+    art+=path(turn(corners),`style="fill:var(${fill})" class="line" stroke-width="1.5"`).replace('" style','Z" style');
+    if(door)art+=path(turn(door),'fill="currentColor"');
+  }
+  art+=ends.filter(end=>end.near).map(end=>end.line).join('');
+  if(stick&&turned&&step<6){
+    const toward=Math.abs(stick[2])>.9?[0,1,0]:[0,0,1],side=unit(add(toward,scale(stick,-dot(toward,stick))));
+    const edge=add(scale(stick,2.3),scale(side,1)),ring=swing(stick,0,turned,edge);
+    art+=path(swing(stick,0,360,edge),'class="line" opacity=".3"');
+    art+=path(ring,'class="line" stroke-width="3"')+arrow(ring[37],ring[40],'currentColor',3);
+  }
+  if(stick)art+=arrow([0,0,0],scale(stick,sticks*(step<3?1:Math.hypot(...q.slice(0,3)))),step<3?'currentColor':'var(--mag)',step<3?3:6);
+  if(step===6){
+    art+=path(swing(stick,0,turned/2,lamp),'class="line" stroke-width="5"')+path(swing(stick,turned/2,turned,lamp),'stroke="var(--mag)" stroke-width="5"');
+    for(const [point,colour] of [[lamp,'currentColor'],[move(q,lamp),'var(--mag)']]){const [x,y]=at(point).split(' ');art+=`<circle cx="${x}" cy="${y}" r="7" fill="${colour}"/>`}
+  }
+  for(const [name,way] of [['x',[1,0,0]],['y',[0,1,0]],['z',[0,0,1]]]){
+    const [start,end,label]=[0,1,1.45].map(k=>at(scale(way,k),[40,204],24)),[x,y]=label.split(' ');
+    art+=`<path d="M${start}L${end}" class="line" stroke-width="2"/><text x="${x}" y="${+y+5}" fill="currentColor" text-anchor="middle" font-weight="700">${name}</text>`;
+  }
+  const said=!stick?'not turned':step===5?`one turn of ${Math.round(whole)}°`:`turned ${turned}°`;
+  art+=`<text x="356" y="228" fill="currentColor" text-anchor="end" font-weight="700">${said}</text>`;
+  byId('picture').innerHTML=art;
+  byId('picture').setAttribute('aria-label',`A small hut in 3D, ${said}${stick?` around a stick that goes ${short(stick[0])} right, ${short(stick[1])} up and ${short(stick[2])} towards you`:''}`);
+  [...byId('numbers').children].forEach((cell,i)=>{
+    cell.style.visibility=step===1||(i===3&&step<4)?'hidden':'';
+    cell.querySelector('span').textContent=short(shown[i]);
+    const bar=cell.querySelector('b').style;bar.left=`${50+Math.min(0,shown[i])*50}%`;bar.width=`${Math.abs(shown[i])*50}%`;
+  });
+  for(const input of document.querySelectorAll('.try input')){
+    const text=input.value.replace('-','−')+(input===replay?'%':'°');
+    input.parentElement.querySelector('output').textContent=text;input.setAttribute('aria-valuetext',text);
+  }
+  for(const button of byId('pick').children)button.setAttribute('aria-pressed',unit(button.dataset.aim.split(',').map(Number)).join()===aim.join());
+};
+
+const starts=[[[0,1,0],45],[[1,0,0],45],[[0,1,0],60],[[0,1,0],90],[[0,1,0],0],[[0,1,0],90]],items=[...byId('steps').children];
+const show=number=>{
+  step=number;[aim,spin.value]=starts[step-1];
+  [90,90,0].forEach((degrees,i)=>angles[i].value=degrees);replay.value=100;
+  items.forEach((item,i)=>item.hidden=i+1!==step);
+  byId('position').textContent=`Step ${step} of ${items.length}`;byId('back').disabled=step===1;byId('next').disabled=step===items.length;
+  byId('pick').hidden=step===1||step===5;byId('spin').hidden=step===5;byId('replay').hidden=step!==5;
+  angles.forEach(input=>input.parentElement.hidden=step!==5);
+  draw();
+};
+const go=by=>{
+  show(step+by);
+  const heading=items[step-1].querySelector('h3'),see=document.querySelector('.see'),covered=getComputedStyle(see).position==='sticky'&&innerWidth<=760?see.offsetHeight:0;
+  heading.focus({preventScroll:true});
+  const gap=heading.getBoundingClientRect().top-covered-16;if(gap<0)scrollBy(0,gap);
+};
+byId('back').onclick=()=>go(-1);byId('next').onclick=()=>go(1);
+byId('try').oninput=draw;
+byId('pick').onclick=event=>{if(event.target.dataset.aim){aim=unit(event.target.dataset.aim.split(',').map(Number));draw()}};
+let grabbed=null;
+byId('picture').onpointerdown=event=>{grabbed=event.clientX;byId('picture').setPointerCapture(event.pointerId)};
+byId('picture').onpointermove=event=>{if(grabbed!==null){view+=(grabbed-event.clientX)*.6;grabbed=event.clientX;draw()}};
+byId('picture').onpointerup=byId('picture').onpointercancel=()=>grabbed=null;
+byId('back').parentElement.hidden=byId('try').hidden=false;show(1);
 }</script>
 </body></html>
