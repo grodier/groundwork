@@ -5,10 +5,12 @@ use world::{Appearance, Entity};
 const HELP: &str = "\
 Usage: groundwork [OPTION]
        groundwork list <scene.json>
+       groundwork open
        groundwork picture <file.png> [--size <width>x<height>]
 
 Commands:
   list           Print the ID, name, shape or model, and position of each entity
+  open           Open a window that shows the sky
   picture        Draw the sky and save it, without opening a window
 
 Options:
@@ -39,10 +41,14 @@ fn main() -> ExitCode {
 
 fn run(arguments: &[&str]) -> Result<(), Problem> {
     match arguments {
-        [] | ["-h" | "--help", ..] | ["list" | "picture", "-h" | "--help"] => println!("{HELP}"),
+        [] | ["-h" | "--help", ..] | ["list" | "open" | "picture", "-h" | "--help"] => {
+            println!("{HELP}")
+        }
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
         ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
         ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
+        ["open"] => app::open_window().map_err(Problem::Failed)?,
+        ["open", ..] => return Err(Problem::Usage("`open` takes nothing after it".into())),
         ["picture", file] if !file.starts_with('-') => {
             picture(file, 1280, 720).map_err(Problem::Failed)?;
         }

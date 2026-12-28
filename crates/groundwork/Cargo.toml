@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+app.path = "../app"
 render.path = "../render"
 tools.path = "../tools"
 world.path = "../world"

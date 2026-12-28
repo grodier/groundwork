@@ -12,7 +12,7 @@ publish = false
 unsafe_code = "forbid"
 
 [workspace.metadata]
-unsafe-crates = ["render"]
+unsafe-crates = ["app", "render"]
 
 [workspace.metadata.library-users]
 ash = ["render"]

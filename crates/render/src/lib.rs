@@ -1,10 +1,13 @@
 mod gpu;
+mod window;
 
 use std::{error::Error, slice};
 
 use ash::vk;
 
-use gpu::{Gpu, with_gpu};
+pub use gpu::VULKAN_LIBRARY;
+use gpu::{Gpu, Instance, Messages};
+pub use window::WindowRenderer;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -24,16 +27,20 @@ pub struct Picture {
 
 /// Debug builds check every Vulkan call and return an error if one is wrong.
 pub fn draw_picture(width: u32, height: u32) -> Result<Picture> {
-    with_gpu(|gpu| {
-        Ok(Picture {
-            rgba_pixels: draw_sky(gpu, width, height)?,
-            driver: gpu.driver.clone(),
-        })
-    })
+    let messages = Messages::default();
+    let picture = Instance::new(&messages, &[])
+        .and_then(|instance| Gpu::new(instance, None))
+        .and_then(|gpu| {
+            Ok(Picture {
+                rgba_pixels: draw_sky(&gpu, width, height)?,
+                driver: gpu.driver.clone(),
+            })
+        });
+    messages.check(picture)
 }
 
 fn draw_sky(gpu: &Gpu, width: u32, height: u32) -> Result<Vec<u8>> {
-    let device = gpu.device;
+    let device = &gpu.device;
     let sides = 1..=gpu.max_image_side();
     if !sides.contains(&width) || !sides.contains(&height) {
         return Err(format!(
@@ -49,104 +56,82 @@ fn draw_sky(gpu: &Gpu, width: u32, height: u32) -> Result<Vec<u8>> {
         depth: 1,
     };
     let byte_count = u64::from(width) * u64::from(height) * 4;
+    let image = gpu.create_image(
+        extent,
+        vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC,
+    )?;
+    let buffer = gpu.create_readable_buffer(byte_count)?;
+
+    gpu.run_commands(|commands| unsafe {
+        fill_with_sky(device, commands, image.handle);
+
+        let ready_to_copy = [vk::ImageMemoryBarrier2::default()
+            .image(image.handle)
+            .subresource_range(WHOLE_IMAGE)
+            .src_stage_mask(vk::PipelineStageFlags2::CLEAR)
+            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::COPY)
+            .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
+            .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)];
+        device.cmd_pipeline_barrier2(
+            commands,
+            &vk::DependencyInfo::default().image_memory_barriers(&ready_to_copy),
+        );
+        device.cmd_copy_image_to_buffer(
+            commands,
+            image.handle,
+            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            buffer.handle,
+            &[vk::BufferImageCopy::default()
+                .image_subresource(
+                    vk::ImageSubresourceLayers::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .layer_count(1),
+                )
+                .image_extent(extent)],
+        );
+
+        let ready_to_read = [vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::COPY)
+            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::HOST)
+            .dst_access_mask(vk::AccessFlags2::HOST_READ)];
+        device.cmd_pipeline_barrier2(
+            commands,
+            &vk::DependencyInfo::default().memory_barriers(&ready_to_read),
+        );
+    })?;
 
     unsafe {
-        let image = device.create_image(
-            &vk::ImageCreateInfo::default()
-                .image_type(vk::ImageType::TYPE_2D)
-                .format(vk::Format::R8G8B8A8_SRGB)
-                .extent(extent)
-                .mip_levels(1)
-                .array_layers(1)
-                .samples(vk::SampleCountFlags::TYPE_1)
-                .usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC),
-            None,
-        )?;
-        let image_memory = gpu.allocate(
-            device.get_image_memory_requirements(image),
-            vk::MemoryPropertyFlags::DEVICE_LOCAL,
-        )?;
-        device.bind_image_memory(image, image_memory, 0)?;
-
-        let buffer = device.create_buffer(
-            &vk::BufferCreateInfo::default()
-                .size(byte_count)
-                .usage(vk::BufferUsageFlags::TRANSFER_DST),
-            None,
-        )?;
-        let buffer_memory = gpu.allocate(
-            device.get_buffer_memory_requirements(buffer),
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-        )?;
-        device.bind_buffer_memory(buffer, buffer_memory, 0)?;
-
-        gpu.run_commands(|commands| {
-            let ready_to_fill = [vk::ImageMemoryBarrier2::default()
-                .image(image)
-                .subresource_range(WHOLE_IMAGE)
-                .dst_stage_mask(vk::PipelineStageFlags2::CLEAR)
-                .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-                .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)];
-            device.cmd_pipeline_barrier2(
-                commands,
-                &vk::DependencyInfo::default().image_memory_barriers(&ready_to_fill),
-            );
-            device.cmd_clear_color_image(
-                commands,
-                image,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                &vk::ClearColorValue {
-                    float32: SKY_LINEAR,
-                },
-                &[WHOLE_IMAGE],
-            );
-
-            let ready_to_copy = [vk::ImageMemoryBarrier2::default()
-                .image(image)
-                .subresource_range(WHOLE_IMAGE)
-                .src_stage_mask(vk::PipelineStageFlags2::CLEAR)
-                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-                .dst_stage_mask(vk::PipelineStageFlags2::COPY)
-                .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
-                .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-                .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)];
-            device.cmd_pipeline_barrier2(
-                commands,
-                &vk::DependencyInfo::default().image_memory_barriers(&ready_to_copy),
-            );
-            device.cmd_copy_image_to_buffer(
-                commands,
-                image,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                buffer,
-                &[vk::BufferImageCopy::default()
-                    .image_subresource(
-                        vk::ImageSubresourceLayers::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
-                            .layer_count(1),
-                    )
-                    .image_extent(extent)],
-            );
-
-            let ready_to_read = [vk::MemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::COPY)
-                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-                .dst_stage_mask(vk::PipelineStageFlags2::HOST)
-                .dst_access_mask(vk::AccessFlags2::HOST_READ)];
-            device.cmd_pipeline_barrier2(
-                commands,
-                &vk::DependencyInfo::default().memory_barriers(&ready_to_read),
-            );
-        })?;
-
         let mapped =
-            device.map_memory(buffer_memory, 0, byte_count, vk::MemoryMapFlags::empty())?;
-        let pixels = slice::from_raw_parts(mapped.cast::<u8>(), byte_count as usize).to_vec();
+            device.map_memory(buffer.memory, 0, byte_count, vk::MemoryMapFlags::empty())?;
+        Ok(slice::from_raw_parts(mapped.cast::<u8>(), byte_count as usize).to_vec())
+    }
+}
 
-        device.destroy_buffer(buffer, None);
-        device.free_memory(buffer_memory, None);
-        device.destroy_image(image, None);
-        device.free_memory(image_memory, None);
-        Ok(pixels)
+/// Leaves the image in the `TRANSFER_DST_OPTIMAL` layout, written by the `CLEAR` stage.
+fn fill_with_sky(device: &ash::Device, commands: vk::CommandBuffer, image: vk::Image) {
+    let ready_to_fill = [vk::ImageMemoryBarrier2::default()
+        .image(image)
+        .subresource_range(WHOLE_IMAGE)
+        .src_stage_mask(vk::PipelineStageFlags2::CLEAR)
+        .dst_stage_mask(vk::PipelineStageFlags2::CLEAR)
+        .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+        .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)];
+    unsafe {
+        device.cmd_pipeline_barrier2(
+            commands,
+            &vk::DependencyInfo::default().image_memory_barriers(&ready_to_fill),
+        );
+        device.cmd_clear_color_image(
+            commands,
+            image,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &vk::ClearColorValue {
+                float32: SKY_LINEAR,
+            },
+            &[WHOLE_IMAGE],
+        );
     }
 }
