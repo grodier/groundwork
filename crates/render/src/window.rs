@@ -36,8 +36,8 @@ impl WindowRenderer {
     /// `create_surface` is given a `VkInstance` and returns a `VkSurfaceKHR`.
     ///
     /// # Safety
-    /// The surface must belong to the instance passed to `create_surface`, and its window must stay
-    /// open until the renderer is closed or dropped.
+    /// The surface must belong to the instance passed to `create_surface`. The renderer destroys it,
+    /// so nothing else may. Its window must stay open until the renderer is closed or dropped.
     pub unsafe fn new(
         instance_extensions: Vec<String>,
         create_surface: impl FnOnce(u64) -> Result<u64>,
@@ -101,20 +101,20 @@ impl WindowRenderer {
         &self.gpu.driver
     }
 
-    /// Takes the window's size in pixels. Waits for the screen's refresh, but draws nothing if no
-    /// image is free within a tenth of a second, as can happen on the Mac while the window is
-    /// covered.
+    /// Takes the window's size in pixels. Waits for the screen's refresh. `Ok` can mean nothing was
+    /// drawn: the window just changed, or no image came free within a tenth of a second, as can
+    /// happen on the Mac while the window is covered.
     pub fn draw(&mut self, width: u32, height: u32) -> Result<()> {
         let result = self.draw_frame((width, height));
         self.messages.check(result)
     }
 
-    /// Adds anything Vulkan complains about while closing to `drawn`. Dropping the renderer closes it
-    /// too, but hides those complaints.
-    pub fn close(self, drawn: Result<()>) -> Result<()> {
+    /// Returns `result`, the outcome of the drawing so far, plus any errors Vulkan reports while
+    /// closing. Dropping the renderer closes it too, but hides those errors.
+    pub fn close(self, result: Result<()>) -> Result<()> {
         let messages = self.messages.clone();
         drop(self);
-        messages.check(drawn)
+        messages.check(result)
     }
 
     fn draw_frame(&mut self, size: (u32, u32)) -> Result<()> {

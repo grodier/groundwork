@@ -72,11 +72,7 @@ fn draw_sky(gpu: &Gpu, width: u32, height: u32) -> Result<Vec<u8>> {
                         .aspect_mask(vk::ImageAspectFlags::COLOR)
                         .layer_count(1),
                 )
-                .image_extent(vk::Extent3D {
-                    width,
-                    height,
-                    depth: 1,
-                })],
+                .image_extent(vk::Extent2D { width, height }.into())],
         );
 
         let ready_to_read = [vk::MemoryBarrier2::default()

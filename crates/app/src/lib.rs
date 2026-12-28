@@ -1,4 +1,4 @@
-use std::{error::Error, time::Duration};
+use std::{error::Error, thread, time::Duration};
 
 use sdl3::{EventPump, event::Event, video::Window};
 
@@ -32,8 +32,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let drawn = draw_until_closed(&window, &mut events, &mut renderer);
-    renderer.close(drawn)
+    let result = draw_until_closed(&window, &mut events, &mut renderer);
+    renderer.close(result)
 }
 
 fn draw_until_closed(
@@ -42,16 +42,14 @@ fn draw_until_closed(
     renderer: &mut WindowRenderer,
 ) -> Result<(), Box<dyn Error>> {
     loop {
-        let mut next = None;
-        if window.is_minimized() {
-            next = events.wait_event_timeout(Duration::from_millis(250));
-        }
-        for event in next.into_iter().chain(events.poll_iter()) {
+        for event in events.poll_iter() {
             if let Event::Quit { .. } = event {
                 return Ok(());
             }
         }
-        if !window.is_minimized() {
+        if window.is_minimized() {
+            thread::sleep(Duration::from_millis(100));
+        } else {
             let (width, height) = window.size_in_pixels();
             renderer.draw(width, height)?;
         }
