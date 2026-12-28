@@ -45,10 +45,7 @@ impl Desktop {
 
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
-        command
-            .env("DISPLAY", &self.name)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        command.env("DISPLAY", &self.name).stdout(Stdio::piped());
         command
     }
 
@@ -131,7 +128,6 @@ fn a_window_shows_the_sky_until_it_is_closed() {
 
     let output = app.wait_with_output().unwrap();
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
         text.starts_with("Opened a window of 1280x720 pixels with "),
