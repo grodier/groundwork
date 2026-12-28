@@ -61,7 +61,7 @@ fn with_instance<T>(
         .message_type(vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION)
         .pfn_user_callback(Some(keep_message))
         .user_data((&raw const *messages).cast_mut().cast());
-    let mut timing_checks = vk::ValidationFeaturesEXT::default()
+    let mut sync_checks = vk::ValidationFeaturesEXT::default()
         .enabled_validation_features(&[vk::ValidationFeatureEnableEXT::SYNCHRONIZATION_VALIDATION]);
 
     unsafe {
@@ -75,7 +75,7 @@ fn with_instance<T>(
                     .enabled_layer_names(layers)
                     .enabled_extension_names(extensions)
                     .push_next(&mut listener)
-                    .push_next(&mut timing_checks),
+                    .push_next(&mut sync_checks),
                 None,
             )
             .map_err(|error| match error {
