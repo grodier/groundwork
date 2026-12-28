@@ -41,17 +41,12 @@ fn with_instance<T>(
     messages: &Mutex<Vec<String>>,
     work: impl FnOnce(&Gpu) -> Result<T>,
 ) -> Result<T> {
-    let (layers, extensions): (&[_], &[_]) = if cfg!(debug_assertions) {
-        (
-            &[c"VK_LAYER_KHRONOS_validation".as_ptr()],
-            &[
-                ext::debug_utils::NAME.as_ptr(),
-                ext::validation_features::NAME.as_ptr(),
-            ],
-        )
-    } else {
-        (&[], &[ext::debug_utils::NAME.as_ptr()])
-    };
+    let mut layers = vec![];
+    let mut extensions = vec![ext::debug_utils::NAME.as_ptr()];
+    if cfg!(debug_assertions) {
+        layers.push(c"VK_LAYER_KHRONOS_validation".as_ptr());
+        extensions.push(ext::validation_features::NAME.as_ptr());
+    }
     let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
     let mut listener = vk::DebugUtilsMessengerCreateInfoEXT::default()
         .message_severity(
@@ -72,8 +67,8 @@ fn with_instance<T>(
             .create_instance(
                 &vk::InstanceCreateInfo::default()
                     .application_info(&app)
-                    .enabled_layer_names(layers)
-                    .enabled_extension_names(extensions)
+                    .enabled_layer_names(&layers)
+                    .enabled_extension_names(&extensions)
                     .push_next(&mut listener)
                     .push_next(&mut sync_checks),
                 None,
