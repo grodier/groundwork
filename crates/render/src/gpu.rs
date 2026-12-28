@@ -41,10 +41,16 @@ fn with_instance<T>(
     messages: &Mutex<Vec<String>>,
     work: impl FnOnce(&Gpu) -> Result<T>,
 ) -> Result<T> {
-    let layers: &[_] = if cfg!(debug_assertions) {
-        &[c"VK_LAYER_KHRONOS_validation".as_ptr()]
+    let (layers, extensions): (&[_], &[_]) = if cfg!(debug_assertions) {
+        (
+            &[c"VK_LAYER_KHRONOS_validation".as_ptr()],
+            &[
+                ext::debug_utils::NAME.as_ptr(),
+                ext::validation_features::NAME.as_ptr(),
+            ],
+        )
     } else {
-        &[]
+        (&[], &[ext::debug_utils::NAME.as_ptr()])
     };
     let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
     let mut listener = vk::DebugUtilsMessengerCreateInfoEXT::default()
@@ -55,6 +61,8 @@ fn with_instance<T>(
         .message_type(vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION)
         .pfn_user_callback(Some(keep_message))
         .user_data((&raw const *messages).cast_mut().cast());
+    let mut timing_checks = vk::ValidationFeaturesEXT::default()
+        .enabled_validation_features(&[vk::ValidationFeatureEnableEXT::SYNCHRONIZATION_VALIDATION]);
 
     unsafe {
         let entry = ash::Entry::load_from(VULKAN_LIBRARY).map_err(|error| {
@@ -65,8 +73,9 @@ fn with_instance<T>(
                 &vk::InstanceCreateInfo::default()
                     .application_info(&app)
                     .enabled_layer_names(layers)
-                    .enabled_extension_names(&[ext::debug_utils::NAME.as_ptr()])
-                    .push_next(&mut listener),
+                    .enabled_extension_names(extensions)
+                    .push_next(&mut listener)
+                    .push_next(&mut timing_checks),
                 None,
             )
             .map_err(|error| match error {
@@ -236,6 +245,7 @@ impl Gpu<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::WHOLE_IMAGE;
 
     #[test]
     fn a_vulkan_mistake_is_an_error() {
@@ -248,5 +258,59 @@ mod tests {
         });
         let error = result.unwrap_err().to_string();
         assert!(error.contains("VUID-vkDestroyDevice-device"), "{error}");
+    }
+
+    #[test]
+    fn using_an_image_without_waiting_is_an_error() {
+        let result = with_gpu(|gpu| unsafe {
+            let image = gpu.device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(vk::Format::R8G8B8A8_SRGB)
+                    .extent(vk::Extent3D {
+                        width: 1,
+                        height: 1,
+                        depth: 1,
+                    })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .usage(vk::ImageUsageFlags::TRANSFER_DST),
+                None,
+            )?;
+            let memory = gpu.allocate(
+                gpu.device.get_image_memory_requirements(image),
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?;
+            gpu.device.bind_image_memory(image, memory, 0)?;
+
+            gpu.run_commands(|commands| {
+                let ready_to_fill = [vk::ImageMemoryBarrier2::default()
+                    .image(image)
+                    .subresource_range(WHOLE_IMAGE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::CLEAR)
+                    .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                    .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)];
+                gpu.device.cmd_pipeline_barrier2(
+                    commands,
+                    &vk::DependencyInfo::default().image_memory_barriers(&ready_to_fill),
+                );
+                for _ in 0..2 {
+                    gpu.device.cmd_clear_color_image(
+                        commands,
+                        image,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        &vk::ClearColorValue::default(),
+                        &[WHOLE_IMAGE],
+                    );
+                }
+            })?;
+
+            gpu.device.destroy_image(image, None);
+            gpu.device.free_memory(memory, None);
+            Ok(())
+        });
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("WRITE_AFTER_WRITE"), "{error}");
     }
 }
