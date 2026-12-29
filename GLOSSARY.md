@@ -12,3 +12,4 @@ What our words mean. Use them in issues, code and commands.
 | Model | An appearance made in a tool such as Blender and loaded from a file | shape | `Appearance::Model` in `world` |
 | Viewpoint | A named position and direction to look from | camera | `Viewpoint` in `world` |
 | Picture | An image of a scene drawn without opening a window | screenshot | `Picture` in `render` |
+| App | The interactive part of Groundwork: it shows a scene and responds to what you do, until you quit | window | the `app` crate |

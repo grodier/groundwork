@@ -17,7 +17,7 @@ pub struct WindowRenderer {
     swapchain: vk::SwapchainKHR,
     images: Vec<WindowImage>,
     swapchain_size: Option<(u32, u32)>,
-    frames: [Frame; 2],
+    frame_slots: [FrameSlot; 2],
 }
 
 struct WindowImage {
@@ -26,7 +26,7 @@ struct WindowImage {
 }
 
 #[derive(Default)]
-struct Frame {
+struct FrameSlot {
     commands: vk::CommandBuffer,
     image_free: vk::Semaphore,
     finished: vk::Fence,
@@ -79,16 +79,16 @@ impl WindowRenderer {
             swapchain: vk::SwapchainKHR::null(),
             images: vec![],
             swapchain_size: None,
-            frames: Default::default(),
+            frame_slots: Default::default(),
         };
-        for frame in &mut renderer.frames {
-            frame.commands = renderer.gpu.allocate_command_buffer()?;
+        for slot in &mut renderer.frame_slots {
+            slot.commands = renderer.gpu.allocate_command_buffer()?;
             unsafe {
-                frame.image_free = renderer
+                slot.image_free = renderer
                     .gpu
                     .device
                     .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?;
-                frame.finished = renderer.gpu.device.create_fence(
+                slot.finished = renderer.gpu.device.create_fence(
                     &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
                     None,
                 )?;
@@ -122,15 +122,15 @@ impl WindowRenderer {
             self.rebuild_swapchain(size)?;
         }
         let device = &self.gpu.device;
-        let frame = &self.frames[0];
+        let slot = &self.frame_slots[0];
         unsafe {
-            device.wait_for_fences(&[frame.finished], true, u64::MAX)?;
+            device.wait_for_fences(&[slot.finished], true, u64::MAX)?;
 
             const A_TENTH_OF_A_SECOND: u64 = 100_000_000;
             let (index, mut outdated) = match self.swapchain_loader.acquire_next_image(
                 self.swapchain,
                 A_TENTH_OF_A_SECOND,
-                frame.image_free,
+                slot.image_free,
                 vk::Fence::null(),
             ) {
                 Ok(image) => image,
@@ -144,11 +144,11 @@ impl WindowRenderer {
             let image = &self.images[index as usize];
 
             device.begin_command_buffer(
-                frame.commands,
+                slot.commands,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            fill_with_sky(device, frame.commands, image.handle);
+            fill_with_sky(device, slot.commands, image.handle);
             let ready_to_show = [vk::ImageMemoryBarrier2::default()
                 .image(image.handle)
                 .subresource_range(WHOLE_IMAGE)
@@ -158,25 +158,25 @@ impl WindowRenderer {
                 .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
                 .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)];
             device.cmd_pipeline_barrier2(
-                frame.commands,
+                slot.commands,
                 &vk::DependencyInfo::default().image_memory_barriers(&ready_to_show),
             );
-            device.end_command_buffer(frame.commands)?;
+            device.end_command_buffer(slot.commands)?;
 
-            device.reset_fences(&[frame.finished])?;
+            device.reset_fences(&[slot.finished])?;
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
                     .wait_semaphore_infos(&[vk::SemaphoreSubmitInfo::default()
-                        .semaphore(frame.image_free)
+                        .semaphore(slot.image_free)
                         .stage_mask(vk::PipelineStageFlags2::CLEAR)])
                     .command_buffer_infos(&[
-                        vk::CommandBufferSubmitInfo::default().command_buffer(frame.commands)
+                        vk::CommandBufferSubmitInfo::default().command_buffer(slot.commands)
                     ])
                     .signal_semaphore_infos(&[vk::SemaphoreSubmitInfo::default()
                         .semaphore(image.drawn)
                         .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)])],
-                frame.finished,
+                slot.finished,
             )?;
             outdated |= match self.swapchain_loader.queue_present(
                 self.gpu.queue,
@@ -192,7 +192,7 @@ impl WindowRenderer {
                 self.swapchain_size = None;
             }
         }
-        self.frames.rotate_left(1);
+        self.frame_slots.rotate_left(1);
         Ok(())
     }
 
@@ -207,10 +207,11 @@ impl WindowRenderer {
             if extent.width == u32::MAX {
                 (extent.width, extent.height) = size;
             }
+            let slots = self.frame_slots.len() as u32;
             self.swapchain = self.swapchain_loader.create_swapchain(
                 &vk::SwapchainCreateInfoKHR::default()
                     .surface(self.surface.handle)
-                    .min_image_count(surface.min_image_count.max(self.frames.len() as u32 + 1))
+                    .min_image_count(surface.min_image_count.max(slots + 1))
                     .image_format(self.format.format)
                     .image_color_space(self.format.color_space)
                     .image_extent(extent)
@@ -251,10 +252,10 @@ impl WindowRenderer {
 impl Drop for WindowRenderer {
     fn drop(&mut self) {
         let _ = self.destroy_swapchain();
-        for frame in &self.frames {
+        for slot in &self.frame_slots {
             unsafe {
-                self.gpu.device.destroy_semaphore(frame.image_free, None);
-                self.gpu.device.destroy_fence(frame.finished, None);
+                self.gpu.device.destroy_semaphore(slot.image_free, None);
+                self.gpu.device.destroy_fence(slot.finished, None);
             }
         }
     }
