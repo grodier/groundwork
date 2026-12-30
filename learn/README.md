@@ -1,6 +1,6 @@
 # learn
 
-Pages that explain how groundwork works, one question each. `/learn <question>` adds one.
+Pages that explain how groundwork works, one question each. `/learn <question>` adds one, and `/checkpoint` adds up to three.
 
 They live here so they're reviewed and versioned with the code they explain. GitHub shows them as code, so to read one, clone the repo and open `index.html` in a browser.
 

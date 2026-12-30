@@ -19,7 +19,7 @@ An original open-world game and the engine built alongside it, written in Rust a
 
 ### Teaching
 
-George is learning Rust and knows Go and JavaScript well. When a PR uses a Rust idea for the first time, explain it in the session, not in code comments.
+George is learning Rust and knows Go and JavaScript well. `/checkpoint` collects the new Rust ideas in its slices as possible lessons. For any other PR, explain them in the session. Never explain them in code comments.
 
 ### Writing
 
