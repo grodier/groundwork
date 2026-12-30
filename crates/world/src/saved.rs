@@ -135,6 +135,15 @@ pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
 
 fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
     match (&entity.shape, entity.size, &entity.color, &entity.model) {
+        (Some(SavedShape::Box), Some(size), Some(_), None)
+            if size.iter().any(|&length| length <= 0.0) =>
+        {
+            Err(format!(
+                "`{}` at line {} needs a size above zero in every direction",
+                entity.name,
+                line_of(entity.id, json)
+            ))
+        }
         (Some(SavedShape::Box), Some(size), Some(color), None) => Ok(Appearance::Box {
             size: DVec3::from(size),
             srgb_color: color.0,
