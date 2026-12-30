@@ -27,10 +27,7 @@ fn assert_pixel(entities: &[Entity], camera: &Camera, rgb: [u8; 3]) {
 
 #[test]
 fn every_pixel_of_an_empty_scene_is_sky() {
-    let camera = Camera {
-        position: DVec3::Z,
-        look_at: DVec3::ZERO,
-    };
+    let camera = Camera::looking_at(DVec3::Z, DVec3::ZERO).unwrap();
     let picture = draw_picture(&[], &camera, 64, 36).unwrap();
     assert_eq!(picture.rgba_pixels.len(), 64 * 36 * 4);
     for pixel in picture.rgba_pixels.as_chunks().0 {
@@ -58,10 +55,7 @@ fn the_sun_lights_a_side_by_the_way_it_faces() {
         (turned, stretched, dvec3(1.0, 0.0, 1.0), 211),
     ] {
         let entity = box_centred_at(DVec3::ZERO, rotation, size, [255; 3]);
-        let camera = Camera {
-            position: facing * 10.0,
-            look_at: DVec3::ZERO,
-        };
+        let camera = Camera::looking_at(facing * 10.0, DVec3::ZERO).unwrap();
         assert_pixel(&[entity], &camera, [light; 3]);
     }
 }
@@ -77,10 +71,7 @@ fn the_nearest_box_shows_from_10_cm_to_10_km() {
         };
         let near = box_ahead(0.1, 0.02, [255, 0, 0]);
         let far = box_ahead(10_000.0, 1000.0, [0, 0, 255]);
-        let camera = Camera {
-            position,
-            look_at: position + DVec3::NEG_Z,
-        };
+        let camera = Camera::looking_at(position, position + DVec3::NEG_Z).unwrap();
         let mut entities = vec![far];
         assert_pixel(&entities, &camera, blue);
         entities.push(near);
@@ -95,10 +86,7 @@ fn straight_up_shows_minus_z_at_the_bottom_and_straight_down_at_the_top() {
     for (direction, rows_are_sky) in [(DVec3::Y, [true, false]), (DVec3::NEG_Y, [false, true])] {
         let centre = direction * 10.0 + DVec3::NEG_Z * 3.0;
         let entity = box_centred_at(centre, DQuat::IDENTITY, DVec3::splat(2.0), [255; 3]);
-        let camera = Camera {
-            position: DVec3::ZERO,
-            look_at: direction,
-        };
+        let camera = Camera::looking_at(DVec3::ZERO, direction).unwrap();
         let pixels = draw_picture(&[entity], &camera, 1, 2).unwrap().rgba_pixels;
         let is_sky = [&pixels[..4], &pixels[4..]].map(|pixel| pixel == [135, 206, 235, 255]);
         assert_eq!(is_sky, rows_are_sky, "{direction}");
@@ -111,29 +99,19 @@ fn straight_up_shows_minus_z_at_the_bottom_and_straight_down_at_the_top() {
 fn a_rotation_whose_length_is_not_1_stops_a_debug_build() {
     let mut entity = box_centred_at(DVec3::ZERO, DQuat::IDENTITY, DVec3::ONE, [255; 3]);
     entity.rotation *= 2.0;
-    let camera = Camera {
-        position: DVec3::Z,
-        look_at: DVec3::ZERO,
-    };
+    let camera = Camera::looking_at(DVec3::Z, DVec3::ZERO).unwrap();
     let _ = draw_picture(&[entity], &camera, 1, 1);
 }
 
 #[test]
 fn a_camera_must_face_somewhere() {
-    let camera = Camera {
-        position: DVec3::ONE,
-        look_at: DVec3::ONE,
-    };
-    let error = draw_picture(&[], &camera, 64, 36).err().unwrap();
+    let error = Camera::looking_at(DVec3::ONE, DVec3::ONE).err().unwrap();
     assert!(error.to_string().contains("faces no direction"), "{error}");
 }
 
 #[test]
 fn rejects_a_size_the_driver_cannot_draw() {
-    let camera = Camera {
-        position: DVec3::Z,
-        look_at: DVec3::ZERO,
-    };
+    let camera = Camera::looking_at(DVec3::Z, DVec3::ZERO).unwrap();
     for (width, height) in [(0, 36), (64, 0), (u32::MAX, 36)] {
         let Err(error) = draw_picture(&[], &camera, width, height) else {
             panic!("drew {width}x{height}");

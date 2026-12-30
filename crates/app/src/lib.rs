@@ -1,10 +1,30 @@
-use std::{error::Error, thread, time::Duration};
+mod flying;
 
-use sdl3::{EventPump, event::Event, video::Window};
+use std::{
+    error::Error,
+    thread,
+    time::{Duration, Instant},
+};
 
-use render::WindowRenderer;
+use sdl3::{
+    EventPump, Sdl,
+    event::{Event, WindowEvent},
+    hint,
+    keyboard::{KeyboardState, Scancode},
+    mouse::MouseButton,
+    video::Window,
+};
 
-pub fn run() -> Result<(), Box<dyn Error>> {
+use render::{Camera, WindowRenderer};
+use world::Entity;
+
+pub use flying::{Keys, fly, turn};
+
+/// Opens a window and flies around `entities` until it's closed, starting at `camera`.
+pub fn run(entities: &[Entity], camera: Camera) -> Result<(), Box<dyn Error>> {
+    // Otherwise the click that brings the window to the front only does that, and flying again
+    // takes a second one.
+    hint::set(hint::names::MOUSE_FOCUS_CLICKTHROUGH, "1");
     let sdl = sdl3::init()?;
     let video = sdl.video()?;
     if let Err(error) = video.vulkan_load_library(render::VULKAN_LIBRARY) {
@@ -31,26 +51,87 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let result = draw_until_closed(&window, &mut events, &mut renderer);
+    let result = fly_until_closed(&sdl, &window, &mut events, &mut renderer, entities, camera);
     renderer.close(result)
 }
 
-fn draw_until_closed(
+fn fly_until_closed(
+    sdl: &Sdl,
     window: &Window,
     events: &mut EventPump,
     renderer: &mut WindowRenderer,
+    entities: &[Entity],
+    mut camera: Camera,
 ) -> Result<(), Box<dyn Error>> {
+    let mut is_opening = true;
+    let mut is_flying = false;
+    let mut skips_next_motion = false;
+    let mut last_frame = Instant::now();
     loop {
         for event in events.poll_iter() {
-            if let Event::Quit { .. } = event {
-                return Ok(());
+            let was_flying = is_flying;
+            match event {
+                Event::Quit { .. } => return Ok(()),
+                Event::Window {
+                    win_event: WindowEvent::FocusGained,
+                    ..
+                } if is_opening => {
+                    is_opening = false;
+                    is_flying = true;
+                }
+                Event::MouseButtonDown {
+                    mouse_btn: MouseButton::Left,
+                    ..
+                } => is_flying = true,
+                Event::KeyDown {
+                    scancode: Some(Scancode::Escape),
+                    ..
+                }
+                | Event::Window {
+                    win_event: WindowEvent::FocusLost,
+                    ..
+                } => is_flying = false,
+                Event::MouseMotion { xrel, yrel, .. } if is_flying => {
+                    if !skips_next_motion {
+                        turn(&mut camera, xrel, yrel);
+                    }
+                    skips_next_motion = false;
+                }
+                _ => {}
+            }
+            if is_flying != was_flying {
+                sdl.mouse().set_relative_mouse_mode(window, is_flying);
+                // On the Mac, SDL's first motion after this can include how far the mouse moved in
+                // other apps.
+                skips_next_motion = is_flying;
             }
         }
+
+        let now = Instant::now();
+        if is_flying {
+            let keys = held_keys(&events.keyboard_state());
+            fly(&mut camera, &keys, now - last_frame);
+        }
+        last_frame = now;
+
         if window.is_minimized() {
             thread::sleep(Duration::from_millis(100));
         } else {
             let (width, height) = window.size_in_pixels();
-            renderer.draw(width, height)?;
+            renderer.draw(entities, &camera, width, height)?;
         }
+    }
+}
+
+fn held_keys(keyboard: &KeyboardState) -> Keys {
+    let is_held = |scancode| keyboard.is_scancode_pressed(scancode);
+    Keys {
+        forward: is_held(Scancode::W),
+        back: is_held(Scancode::S),
+        left: is_held(Scancode::A),
+        right: is_held(Scancode::D),
+        up: is_held(Scancode::E),
+        down: is_held(Scancode::Q),
+        fast: is_held(Scancode::LShift) || is_held(Scancode::RShift),
     }
 }

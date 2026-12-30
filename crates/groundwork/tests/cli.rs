@@ -105,14 +105,18 @@ fn a_scene_it_cannot_list_is_an_error() {
 }
 
 #[test]
-fn open_takes_nothing_after_it() {
-    let output = groundwork(&["open", "scene.json"]);
-    assert_eq!(output.status.code(), Some(2));
-    let text = String::from_utf8(output.stderr).unwrap();
-    assert!(
-        text.starts_with("`open` takes nothing after it\n"),
-        "{text}"
-    );
+fn rejects_a_scene_it_cannot_open() {
+    for (arguments, problem) in [
+        (&[][..], "`open` takes a scene file"),
+        (&["--from", "front"], "`open` takes a scene file"),
+        (&["a.json", "--fast"], "Unknown argument: --fast"),
+        (&["a.json", "--from"], "--from needs a value"),
+    ] {
+        let output = groundwork(&[&["open"], arguments].concat());
+        assert_eq!(output.status.code(), Some(2));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.starts_with(&format!("{problem}\n")), "{text}");
+    }
 }
 
 #[test]
@@ -123,19 +127,25 @@ fn a_viewpoint_it_cannot_find_is_an_error() {
         r#"{ "format": 1, "entities": [], "viewpoints": [] }"#,
     )
     .unwrap();
-    for (scene, options, problem) in [
+    for (arguments, problem) in [
         (
-            "tests/boxes.json",
-            &["--from", "hill"][..],
+            &["picture", "tests/boxes.json", "never.png", "--from", "hill"][..],
             "The scene has no viewpoint `hill`. It has: front, above",
         ),
         (
-            &no_viewpoints,
-            &[],
+            &["open", "tests/boxes.json", "--from", "hill"],
+            "The scene has no viewpoint `hill`. It has: front, above",
+        ),
+        (
+            &["picture", &no_viewpoints, "never.png"],
             "The scene has no viewpoints. Give --position and --look-at instead",
         ),
+        (
+            &["open", &no_viewpoints],
+            "The scene has no viewpoints. Add one to the file",
+        ),
     ] {
-        let output = groundwork(&[&["picture", scene, "never.png"], options].concat());
+        let output = groundwork(arguments);
         assert_eq!(output.status.code(), Some(1));
         let text = String::from_utf8(output.stderr).unwrap();
         assert_eq!(text, format!("{problem}\n"));
