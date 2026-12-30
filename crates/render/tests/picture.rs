@@ -84,12 +84,19 @@ fn the_nearest_box_shows_from_10_cm_to_10_km() {
 #[test]
 fn straight_up_shows_minus_z_at_the_bottom_and_straight_down_at_the_top() {
     for (direction, rows_are_sky) in [(DVec3::Y, [true, false]), (DVec3::NEG_Y, [false, true])] {
-        let centre = direction * 10.0 + DVec3::NEG_Z * 3.0;
-        let entity = box_centred_at(centre, DQuat::IDENTITY, DVec3::splat(2.0), [255; 3]);
-        let camera = Camera::looking_at(DVec3::ZERO, direction).unwrap();
-        let pixels = draw_picture(&[entity], &camera, 1, 2).unwrap().rgba_pixels;
-        let is_sky = [&pixels[..4], &pixels[4..]].map(|pixel| pixel == [135, 206, 235, 255]);
-        assert_eq!(is_sky, rows_are_sky, "{direction}");
+        // Dividing 49 by its own length rounds to just under 1.
+        for metres_away in [1, 49] {
+            let position = -direction * f64::from(metres_away);
+            let camera = Camera::looking_at(position, DVec3::ZERO).unwrap();
+            let centre = position + direction * 10.0 + DVec3::NEG_Z * 3.0;
+            let entity = box_centred_at(centre, DQuat::IDENTITY, DVec3::splat(2.0), [255; 3]);
+            let pixels = draw_picture(&[entity], &camera, 1, 2).unwrap().rgba_pixels;
+            let is_sky = [&pixels[..4], &pixels[4..]].map(|pixel| pixel == [135, 206, 235, 255]);
+            assert_eq!(
+                is_sky, rows_are_sky,
+                "{direction} from {metres_away} metres"
+            );
+        }
     }
 }
 

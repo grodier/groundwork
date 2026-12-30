@@ -1,7 +1,7 @@
 use std::{f32::consts::FRAC_PI_3, io::Cursor, mem::offset_of, rc::Rc};
 
 use ash::{util::read_spv, vk};
-use glam::{DQuat, DVec3, EulerRot, Mat4, Quat, Vec3, Vec3Swizzles, camera::rh::proj};
+use glam::{DQuat, DVec2, DVec3, EulerRot, Mat4, Quat, Vec3, Vec3Swizzles, camera::rh::proj};
 use world::{Appearance, Entity};
 
 use crate::{
@@ -23,12 +23,12 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// Looking straight up or down faces -Z.
+    /// Straight up or down has no yaw of its own, so it gets 0, as if you'd tilted from -Z.
     pub fn looking_at(position: DVec3, target: DVec3) -> Result<Self> {
         let forward = (target - position)
             .try_normalize()
             .ok_or("The camera is at the very point it looks at, so it faces no direction.")?;
-        let straight_up_or_down = forward.y.abs() == 1.0;
+        let straight_up_or_down = forward.xz() == DVec2::ZERO;
         Ok(Self {
             position,
             yaw: if straight_up_or_down {
@@ -268,8 +268,8 @@ impl SceneRenderer {
         })
     }
 
-    /// Leaves the colour image in `ATTACHMENT_OPTIMAL`. Frames can share both images, as each waits
-    /// for the one before it.
+    /// Leaves the colour image in `ATTACHMENT_OPTIMAL`. Frames can share `depth`, as each waits for
+    /// the one before it.
     pub fn draw(
         &self,
         commands: vk::CommandBuffer,
