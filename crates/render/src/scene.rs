@@ -35,7 +35,7 @@ pub struct SceneRenderer<'gpu> {
     layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
     box_corners: Buffer<'gpu>,
-    box_triangles: Buffer<'gpu>,
+    box_indices: Buffer<'gpu>,
     box_index_count: u32,
 }
 
@@ -49,15 +49,14 @@ pub struct Frame<'gpu> {
 
 impl<'gpu> SceneRenderer<'gpu> {
     pub fn new(gpu: &'gpu Gpu, color_format: vk::Format) -> Result<Self> {
-        let (corners, triangles) = one_metre_box_standing_on_origin();
+        let (corners, indices) = one_metre_box_standing_on_origin();
         let mut this = Self {
             gpu,
             layout: vk::PipelineLayout::null(),
             pipeline: vk::Pipeline::null(),
             box_corners: gpu.create_filled_buffer(&corners, vk::BufferUsageFlags::VERTEX_BUFFER)?,
-            box_triangles: gpu
-                .create_filled_buffer(&triangles, vk::BufferUsageFlags::INDEX_BUFFER)?,
-            box_index_count: triangles.len() as u32,
+            box_indices: gpu.create_filled_buffer(&indices, vk::BufferUsageFlags::INDEX_BUFFER)?,
+            box_index_count: indices.len() as u32,
         };
         let spirv = read_spv(&mut Cursor::new(include_bytes!(concat!(
             env!("OUT_DIR"),
@@ -319,7 +318,7 @@ impl<'gpu> SceneRenderer<'gpu> {
             );
             device.cmd_bind_index_buffer(
                 commands,
-                self.box_triangles.handle,
+                self.box_indices.handle,
                 0,
                 vk::IndexType::UINT32,
             );
@@ -358,7 +357,7 @@ fn clip_from_camera_relative(camera: &Camera, extent: vk::Extent2D) -> Result<Ma
 }
 
 fn one_metre_box_standing_on_origin() -> (Vec<Corner>, Vec<u32>) {
-    let (mut corners, mut triangles) = (vec![], vec![]);
+    let (mut corners, mut indices) = (vec![], vec![]);
     for axis in Vec3::AXES {
         for normal in [axis, -axis] {
             let right = normal.yzx();
@@ -370,8 +369,8 @@ fn one_metre_box_standing_on_origin() -> (Vec<Corner>, Vec<u32>) {
                     normal,
                 }),
             );
-            triangles.extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+            indices.extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
         }
     }
-    (corners, triangles)
+    (corners, indices)
 }
