@@ -3,8 +3,6 @@
   "entities": [
     { "id": "w5k8r2n6x1c9t4jd", "name": "ground", "shape": "box",
       "position": [10000, -1, 0], "size": [10, 1, 10], "color": "#5a8f4e" },
-    { "id": "h7q3m9b1v6z2p8fy", "name": "crate", "shape": "box",
-      "position": [9998.7, 0, -0.7], "size": [1, 1, 1], "color": "#c8553d" },
     { "id": "t2d6j8s4g9y3k5xn", "name": "turned plank", "shape": "box",
       "position": [10001.1, 0, 0.6], "rotation": [0, 35, 0], "size": [2, 0.3, 0.5], "color": "#e0b03c" },
     { "id": "n9c4f7w1r5h8b3qm", "name": "leaning slab", "shape": "box",

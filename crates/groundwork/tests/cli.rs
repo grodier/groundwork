@@ -196,12 +196,12 @@ mod needs_vulkan {
     }
 
     #[test]
-    fn a_patch_10_km_out_gives_the_same_picture() {
-        let (_, at_the_centre) = draw("patch", "tests/patch.json", &[]);
-        let (_, far_out) = draw("patch_10_km_out", "tests/patch_10_km_out.json", &[]);
+    fn a_scene_10_km_out_gives_the_same_picture() {
+        let (_, at_the_centre) = draw("at_the_centre", "tests/at_the_centre.json", &[]);
+        let (_, far_out) = draw("10_km_out", "tests/10_km_out.json", &[]);
         assert!(
             at_the_centre == far_out,
-            "patch.png and patch_10_km_out.png in {} differ. If you changed one scene, make the \
+            "at_the_centre.png and 10_km_out.png in {} differ. If you changed one scene, make the \
              same change to the other, with every x 10,000 more.",
             env!("CARGO_TARGET_TMPDIR")
         );
