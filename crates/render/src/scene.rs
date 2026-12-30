@@ -39,7 +39,7 @@ pub struct SceneRenderer<'gpu> {
     box_index_count: u32,
 }
 
-pub struct Frame<'gpu> {
+pub struct PreparedFrame<'gpu> {
     clip_from_camera_relative: Mat4,
     boxes: Buffer<'gpu>,
     box_count: u32,
@@ -193,7 +193,7 @@ impl<'gpu> SceneRenderer<'gpu> {
         entities: &[Entity],
         camera: &Camera,
         extent: vk::Extent2D,
-    ) -> Result<Frame<'gpu>> {
+    ) -> Result<PreparedFrame<'gpu>> {
         let boxes: Vec<DrawnEntity> = entities
             .iter()
             .filter_map(|entity| match entity.appearance {
@@ -212,7 +212,7 @@ impl<'gpu> SceneRenderer<'gpu> {
                 Appearance::Model { .. } => None,
             })
             .collect();
-        Ok(Frame {
+        Ok(PreparedFrame {
             clip_from_camera_relative: clip_from_camera_relative(camera, extent)?,
             boxes: self
                 .gpu
@@ -228,7 +228,7 @@ impl<'gpu> SceneRenderer<'gpu> {
         })
     }
 
-    pub fn draw(&self, commands: vk::CommandBuffer, frame: &Frame, color: &Image) {
+    pub fn draw(&self, commands: vk::CommandBuffer, frame: &PreparedFrame, color: &Image) {
         let device = &self.gpu.device;
         let depth_stages = vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
             | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS;
