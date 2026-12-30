@@ -15,11 +15,12 @@ struct Desktop {
 }
 
 impl Desktop {
-    fn start() -> Self {
-        let folder = env!("CARGO_TARGET_TMPDIR");
+    fn start(name: &str) -> Self {
+        let folder = format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"));
+        fs::create_dir_all(&folder).unwrap();
         let mut xvfb = Command::new("Xvfb")
             .args(["-displayfd", "1", "-screen", "0", "1920x1080x24"])
-            .args(["-nocursor", "-fbdir", folder])
+            .args(["-nocursor", "-fbdir", &folder])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -102,7 +103,7 @@ impl Drop for Desktop {
 
 #[test]
 fn a_window_shows_the_sky_until_it_is_closed() {
-    let desktop = Desktop::start();
+    let desktop = Desktop::start("sky");
     let app = desktop
         .command(env!("CARGO_BIN_EXE_groundwork"))
         .arg("open")
@@ -130,4 +131,35 @@ fn a_window_shows_the_sky_until_it_is_closed() {
         text.starts_with("Opened a window of 1280x720 pixels with "),
         "{text}"
     );
+}
+
+#[test]
+fn open_says_which_part_of_vulkan_is_missing() {
+    let broken_library_folder = concat!(env!("CARGO_TARGET_TMPDIR"), "/broken_library");
+    fs::create_dir_all(broken_library_folder).unwrap();
+    fs::write(format!("{broken_library_folder}/libvulkan.so.1"), "").unwrap();
+    let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
+    assert!(fs::exists(driver_for_another_chip).unwrap());
+    let no_driver = "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this.\n";
+
+    let desktop = Desktop::start("missing_part");
+    for (variable, path, problem) in [
+        ("VK_DRIVER_FILES", "/nowhere", no_driver),
+        ("VK_DRIVER_FILES", driver_for_another_chip, no_driver),
+        (
+            "LD_LIBRARY_PATH",
+            broken_library_folder,
+            "Vulkan isn't installed. Run ./setup.sh to fix this. (",
+        ),
+    ] {
+        let output = desktop
+            .command(env!("CARGO_BIN_EXE_groundwork"))
+            .arg("open")
+            .env(variable, path)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.starts_with(problem), "{variable}={path}: {text}");
+    }
 }
