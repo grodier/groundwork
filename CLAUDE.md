@@ -4,7 +4,7 @@ An original open-world game and the engine built alongside it, written in Rust a
 
 ## Agent skills
 
-- Skills: `/discover`, `/plan`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them)
+- Skills: `/discover`, `/shape`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them). `/checkpoint` and `/learn` live in this repo
 - Tracker: GitHub issues (grodier/groundwork)
 - Knowledge: `GLOSSARY.md` and `adr/`
 - Check: `./check.sh`, which every PR also runs
