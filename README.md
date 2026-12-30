@@ -22,3 +22,6 @@ cargo run --release -p groundwork -- picture crates/groundwork/tests/boxes.json 
 | Shift | 50 metres a second instead of 5 |
 | Escape | Frees the mouse |
 | Click | Takes the mouse back |
+| Cmd+Q, or the close button | Quits |
+
+The window opens with the mouse taken, so press Escape before you use the close button.

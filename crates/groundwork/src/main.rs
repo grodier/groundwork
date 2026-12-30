@@ -29,7 +29,9 @@ In the window:
   W A S D        Fly forward, left, back, right
   E, Q           Fly up, down
   Shift          Fly at 50 metres a second instead of 5
-  Escape         Free the mouse; click to take it back
+  Escape         Free the mouse, which is taken as the window opens
+  Click          Take the mouse back
+  Cmd+Q          Quit, as the close button does once the mouse is free
 
 Options:
   --from         Viewpoint to start or draw from [default: the scene's first]
