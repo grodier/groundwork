@@ -53,9 +53,9 @@ impl Desktop {
         command
     }
 
-    fn open(&self, scene: &str, viewpoint: &str) -> Child {
+    fn open_boxes(&self, viewpoint: &str) -> Child {
         self.command(env!("CARGO_BIN_EXE_groundwork"))
-            .args(["open", scene, "--from", viewpoint])
+            .args(["open", BOXES, "--from", viewpoint])
             .spawn()
             .unwrap()
     }
@@ -195,7 +195,7 @@ impl Drop for Desktop {
 #[test]
 fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     let desktop = Desktop::start("picture");
-    let app = desktop.open(BOXES, "front");
+    let app = desktop.open_boxes("front");
 
     let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
     desktop.wait_for_picture(&front, 1280, 720);
@@ -220,7 +220,7 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
 #[test]
 fn the_mouse_and_keys_fly_you_around() {
     let desktop = Desktop::start("flying");
-    let app = desktop.open(BOXES, "above");
+    let app = desktop.open_boxes("above");
     let position = dvec3(0.0, 16.0, 0.0);
     let straight_down = Camera::looking_at(position, DVec3::ZERO).unwrap();
     let (left, top) = desktop.wait_for_picture(&straight_down, 1280, 720);
@@ -288,7 +288,7 @@ fn the_mouse_and_keys_fly_you_around() {
 #[test]
 fn freeing_the_mouse_keeps_you_still_until_you_click() {
     let desktop = Desktop::start("free_mouse");
-    let app = desktop.open(BOXES, "front");
+    let app = desktop.open_boxes("front");
     let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
     desktop.wait_for_picture(&front, 1280, 720);
     let active_window = || desktop.xdotool("getactivewindow").trim().to_owned();
@@ -308,7 +308,7 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
         desktop.xdotool("click 1");
     };
 
-    let mut other_app = desktop.open(BOXES, "above");
+    let mut other_app = desktop.open_boxes("above");
     desktop.wait_until("another window", |_| active_window() != window);
     let other_window = active_window();
     desktop.xdotool(&format!("windowmove --sync {other_window} 700 400"));
