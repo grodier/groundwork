@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 app.path = "../app"
+glam.workspace = true
 render.path = "../render"
 tools.path = "../tools"
 world.path = "../world"

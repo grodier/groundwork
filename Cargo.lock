@@ -120,6 +120,7 @@ name = "groundwork"
 version = "0.1.0"
 dependencies = [
  "app",
+ "glam",
  "render",
  "tools",
  "world",
@@ -221,6 +222,8 @@ name = "render"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "glam",
+ "world",
 ]
 
 [[package]]

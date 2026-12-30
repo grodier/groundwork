@@ -1,13 +1,13 @@
 use std::{
     ffi::{CString, c_void},
-    mem,
+    mem, ptr,
     rc::Rc,
     sync::Mutex,
 };
 
 use ash::{ext, khr, vk, vk::Handle};
 
-use crate::Result;
+use crate::{Result, WHOLE_IMAGE};
 
 pub const VULKAN_LIBRARY: &str = if cfg!(target_os = "macos") {
     "/usr/local/lib/libvulkan.dylib"
@@ -165,7 +165,9 @@ impl Gpu {
                         .queue_priorities(&[1.0])])
                     .enabled_extension_names(&extensions)
                     .push_next(
-                        &mut vk::PhysicalDeviceVulkan13Features::default().synchronization2(true),
+                        &mut vk::PhysicalDeviceVulkan13Features::default()
+                            .dynamic_rendering(true)
+                            .synchronization2(true),
                     ),
                 None,
             )?;
@@ -267,8 +269,9 @@ impl Gpu {
 
     pub fn create_image(
         &self,
-        width: u32,
-        height: u32,
+        extent: vk::Extent2D,
+        format: vk::Format,
+        aspect: vk::ImageAspectFlags,
         usage: vk::ImageUsageFlags,
     ) -> Result<Image<'_>> {
         unsafe {
@@ -277,8 +280,8 @@ impl Gpu {
                 handle: self.device.create_image(
                     &vk::ImageCreateInfo::default()
                         .image_type(vk::ImageType::TYPE_2D)
-                        .format(vk::Format::R8G8B8A8_SRGB)
-                        .extent(vk::Extent2D { width, height }.into())
+                        .format(format)
+                        .extent(extent.into())
                         .mip_levels(1)
                         .array_layers(1)
                         .samples(vk::SampleCountFlags::TYPE_1)
@@ -286,6 +289,7 @@ impl Gpu {
                     None,
                 )?,
                 memory: vk::DeviceMemory::null(),
+                view: vk::ImageView::null(),
             };
             image.memory = self.allocate(
                 self.device.get_image_memory_requirements(image.handle),
@@ -293,18 +297,33 @@ impl Gpu {
             )?;
             self.device
                 .bind_image_memory(image.handle, image.memory, 0)?;
+            image.view = self.device.create_image_view(
+                &vk::ImageViewCreateInfo::default()
+                    .image(image.handle)
+                    .view_type(vk::ImageViewType::TYPE_2D)
+                    .format(format)
+                    .subresource_range(vk::ImageSubresourceRange {
+                        aspect_mask: aspect,
+                        ..WHOLE_IMAGE
+                    }),
+                None,
+            )?;
             Ok(image)
         }
     }
 
-    pub fn create_readable_buffer(&self, byte_count: u64) -> Result<Buffer<'_>> {
+    pub fn create_buffer(
+        &self,
+        byte_count: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<Buffer<'_>> {
         unsafe {
             let mut buffer = Buffer {
                 gpu: self,
                 handle: self.device.create_buffer(
                     &vk::BufferCreateInfo::default()
                         .size(byte_count)
-                        .usage(vk::BufferUsageFlags::TRANSFER_DST),
+                        .usage(usage),
                     None,
                 )?,
                 memory: vk::DeviceMemory::null(),
@@ -317,6 +336,26 @@ impl Gpu {
                 .bind_buffer_memory(buffer.handle, buffer.memory, 0)?;
             Ok(buffer)
         }
+    }
+
+    pub fn create_filled_buffer<T>(
+        &self,
+        items: &[T],
+        usage: vk::BufferUsageFlags,
+    ) -> Result<Buffer<'_>> {
+        const SMALLEST_VULKAN_BUFFER_BYTES: usize = 1;
+        let byte_count = size_of_val(items).max(SMALLEST_VULKAN_BUFFER_BYTES) as u64;
+        let buffer = self.create_buffer(byte_count, usage)?;
+        unsafe {
+            let mapped = self.device.map_memory(
+                buffer.memory,
+                0,
+                byte_count,
+                vk::MemoryMapFlags::empty(),
+            )?;
+            ptr::copy_nonoverlapping(items.as_ptr(), mapped.cast(), items.len());
+        }
+        Ok(buffer)
     }
 
     fn allocate(
@@ -386,11 +425,13 @@ pub struct Image<'gpu> {
     gpu: &'gpu Gpu,
     pub handle: vk::Image,
     memory: vk::DeviceMemory,
+    pub view: vk::ImageView,
 }
 
 impl Drop for Image<'_> {
     fn drop(&mut self) {
         unsafe {
+            self.gpu.device.destroy_image_view(self.view, None);
             self.gpu.device.destroy_image(self.handle, None);
             self.gpu.device.free_memory(self.memory, None);
         }
@@ -415,7 +456,6 @@ impl Drop for Buffer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WHOLE_IMAGE;
 
     fn error_after(work: impl FnOnce(&Gpu) -> Result<()>) -> String {
         let messages = ValidationMessages::default();
@@ -423,6 +463,15 @@ mod tests {
             .and_then(|vulkan| Gpu::new(vulkan, None))
             .and_then(|gpu| work(&gpu));
         messages.check(result).unwrap_err().to_string()
+    }
+
+    fn create_pixel(gpu: &Gpu) -> Result<Image<'_>> {
+        gpu.create_image(
+            vk::Extent2D::default().width(1).height(1),
+            vk::Format::R8G8B8A8_SRGB,
+            vk::ImageAspectFlags::COLOR,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_DST,
+        )
     }
 
     #[test]
@@ -440,8 +489,8 @@ mod tests {
     #[test]
     fn drawing_that_fails_partway_leaves_nothing_behind() {
         let error = error_after(|gpu| {
-            let _image = gpu.create_image(1, 1, vk::ImageUsageFlags::TRANSFER_DST)?;
-            let _buffer = gpu.create_readable_buffer(4)?;
+            let _image = create_pixel(gpu)?;
+            let _buffer = gpu.create_buffer(4, vk::BufferUsageFlags::TRANSFER_DST)?;
             Err("stopped partway".into())
         });
         assert_eq!(error, "stopped partway");
@@ -450,7 +499,7 @@ mod tests {
     #[test]
     fn using_an_image_without_waiting_is_an_error() {
         let error = error_after(|gpu| {
-            let image = gpu.create_image(1, 1, vk::ImageUsageFlags::TRANSFER_DST)?;
+            let image = create_pixel(gpu)?;
             gpu.run_commands(|commands| unsafe {
                 let ready_to_fill = [vk::ImageMemoryBarrier2::default()
                     .image(image.handle)

@@ -8,3 +8,5 @@ publish.workspace = true
 
 [dependencies]
 ash = "0.38.0"
+glam.workspace = true
+world.path = "../world"
