@@ -204,10 +204,14 @@ mod needs_vulkan {
     #[test]
     #[cfg(target_os = "linux")]
     fn a_scene_matches_its_stored_pictures() {
-        for viewpoint in ["front", "above"] {
-            let name = format!("boxes_{viewpoint}");
+        for (scene, viewpoint) in [
+            ("boxes", "front"),
+            ("boxes", "above"),
+            ("slabs", "10_km_away"),
+        ] {
+            let name = format!("{scene}_{viewpoint}");
             let options = ["--from", viewpoint, "--size", "640x360"];
-            let (_, png) = draw(&name, "tests/boxes.json", &options);
+            let (_, png) = draw(&name, &format!("tests/{scene}.json"), &options);
             assert!(
                 png == fs::read(format!("tests/{name}.png")).unwrap(),
                 "{}/{name}.png isn't the same as tests/{name}.png. If the graphics driver is \
@@ -216,6 +220,18 @@ mod needs_vulkan {
                 env!("CARGO_TARGET_TMPDIR")
             );
         }
+    }
+
+    #[test]
+    fn a_scene_10_km_out_gives_the_same_picture() {
+        let (_, at_the_centre) = draw("at_the_centre", "tests/at_the_centre.json", &[]);
+        let (_, far_out) = draw("10_km_out", "tests/10_km_out.json", &[]);
+        assert!(
+            at_the_centre == far_out,
+            "at_the_centre.png and 10_km_out.png in {} differ. If you changed one scene, make the \
+             same change to the other, with every x 10,000 more.",
+            env!("CARGO_TARGET_TMPDIR")
+        );
     }
 
     #[test]

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "entities": [
+    { "id": "b4x7n2k9q5w1m8ct", "name": "nearest slab", "shape": "box",
+      "position": [-2000, -3500, 0], "size": [5000, 5000, 0.1], "color": "#c8553d" },
+    { "id": "j6r1h8v3d7s2y9pf", "name": "farthest slab", "shape": "box",
+      "position": [2000, -1500, -2], "size": [5000, 5000, 0.1], "color": "#3f6fb5" },
+    { "id": "z9g5t3c6f1k8w4nx", "name": "middle slab", "shape": "box",
+      "position": [0, -2500, -1], "size": [5000, 5000, 0.1], "color": "#e0b03c" },
+    { "id": "q2m7y4b8p6r3j1hv", "name": "box 20 cm from the viewpoint", "shape": "box",
+      "position": [0.04, -0.08, 9999.87], "rotation": [0, 0, 20], "size": [0.06, 0.06, 0.06], "color": "#ffffff" }
+  ],
+  "viewpoints": [
+    { "name": "10_km_away", "position": [0, 0, 10000.1], "look_at": [0, 0, 0] }
+  ]
+}
