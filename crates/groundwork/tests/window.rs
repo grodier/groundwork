@@ -138,14 +138,14 @@ fn open_says_which_part_of_vulkan_is_missing() {
     let broken_library_folder = concat!(env!("CARGO_TARGET_TMPDIR"), "/broken_library");
     fs::create_dir_all(broken_library_folder).unwrap();
     fs::write(format!("{broken_library_folder}/libvulkan.so.1"), "").unwrap();
-    let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
-    assert!(fs::exists(driver_for_another_chip).unwrap());
-    let no_driver = "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this.\n";
 
     let desktop = Desktop::start("missing_part");
     for (variable, path, problem) in [
-        ("VK_DRIVER_FILES", "/nowhere", no_driver),
-        ("VK_DRIVER_FILES", driver_for_another_chip, no_driver),
+        (
+            "VK_DRIVER_FILES",
+            "/nowhere",
+            "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this.\n",
+        ),
         (
             "LD_LIBRARY_PATH",
             broken_library_folder,

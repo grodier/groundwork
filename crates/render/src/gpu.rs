@@ -21,12 +21,10 @@ const NO_DRIVER: &str = if cfg!(target_os = "macos") {
     "No graphics driver here supports Vulkan 1.3. Run ./setup.sh to fix this."
 };
 
-/// For when SDL can't load Vulkan: its error doesn't say whether the library or the graphics driver
-/// is missing, and this one does.
+/// Call this when SDL can't load Vulkan. With no graphics driver, SDL's error blames a missing
+/// extension and never mentions the driver.
 pub fn check_vulkan() -> Result<()> {
-    let messages = ValidationMessages::default();
-    let gpu = Vulkan::new(&messages, &[]).and_then(|vulkan| Gpu::new(vulkan, None));
-    messages.check(gpu.map(drop))
+    Vulkan::new(&ValidationMessages::default(), &[]).map(drop)
 }
 
 #[derive(Clone, Default)]

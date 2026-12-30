@@ -11,7 +11,7 @@ What our words mean. Use them in issues, code and commands.
 | Shape | A built-in appearance, such as a box, pillar or cone | model | `Appearance::Box` in `world` |
 | Model | An appearance made in a tool such as Blender and loaded from a file | shape | `Appearance::Model` in `world` |
 | Viewpoint | A named position and direction to look from | camera | `Viewpoint` in `world` |
-| Camera | A position to draw a scene from and the point it looks at, taken from a viewpoint or typed in | viewpoint | `Camera` in `render` |
+| Camera | A position to draw a scene from and the point it looks at | viewpoint | `Camera` in `render` |
 | Picture | An image of a scene drawn without opening a window | screenshot | `Picture` in `render` |
 | Engine | All the parts that show, change and run a world, whichever game it is | game, app | the crates in `crates/` |
 | App | The part of the engine that stays running: it holds the window and runs the main loop until you quit | engine, window | the `app` crate |
