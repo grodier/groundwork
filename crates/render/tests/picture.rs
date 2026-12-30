@@ -91,24 +91,23 @@ fn the_nearest_box_shows_from_10_cm_to_10_km() {
 }
 
 #[test]
-fn tilting_from_minus_z_to_straight_up_or_down_keeps_the_picture_upright() {
-    for (straight, row_towards_minus_z) in [(DVec3::Y, 1), (DVec3::NEG_Y, 0)] {
-        let centre = straight * 10.0 + DVec3::NEG_Z * 3.0;
+fn straight_up_shows_minus_z_at_the_bottom_and_straight_down_at_the_top() {
+    for (direction, rows_are_sky) in [(DVec3::Y, [true, false]), (DVec3::NEG_Y, [false, true])] {
+        let centre = direction * 10.0 + DVec3::NEG_Z * 3.0;
         let entity = box_centred_at(centre, DQuat::IDENTITY, DVec3::splat(2.0), [255; 3]);
         let camera = Camera {
             position: DVec3::ZERO,
-            look_at: straight,
+            look_at: direction,
         };
         let pixels = draw_picture(&[entity], &camera, 1, 2).unwrap().rgba_pixels;
-        let is_sky = |row: usize| pixels[row * 4..][..3] == [135, 206, 235];
-        assert!(!is_sky(row_towards_minus_z), "{straight}");
-        assert!(is_sky(1 - row_towards_minus_z), "{straight}");
+        let is_sky = [&pixels[..4], &pixels[4..]].map(|pixel| pixel == [135, 206, 235, 255]);
+        assert_eq!(is_sky, rows_are_sky, "{direction}");
     }
 }
 
 #[test]
 #[cfg(debug_assertions)]
-#[should_panic(expected = "rotation: DQuat(0.0, 0.0, 0.0, 2.0)")]
+#[should_panic(expected = "k3v9x2m7q4t8w1zc")]
 fn a_rotation_whose_length_is_not_1_stops_a_debug_build() {
     let mut entity = box_centred_at(DVec3::ZERO, DQuat::IDENTITY, DVec3::ONE, [255; 3]);
     entity.rotation *= 2.0;
