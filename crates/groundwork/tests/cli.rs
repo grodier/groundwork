@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    fs, io,
     process::{Command, Output},
 };
 
@@ -57,6 +57,33 @@ k3v9x2m7q4t8w1zc  ground  box             [0, -1, 0]
 p7d2n5r8y1b6h3fj  hut     models/hut.glb  [12, 0, -4]
 "
     );
+}
+
+#[test]
+fn list_stops_quietly_when_its_reader_closes_early() {
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["list", "tests/sample.json"])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert!(output.status.success(), "{}", output.status);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_list_it_cannot_print_is_an_error() {
+    let full_disk = fs::File::create("/dev/full").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["list", "tests/sample.json"])
+        .stdout(full_disk)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.starts_with("Couldn't print the list: "), "{text}");
 }
 
 #[test]
