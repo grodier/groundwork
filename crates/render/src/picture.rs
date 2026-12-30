@@ -5,7 +5,7 @@ use world::Entity;
 
 use crate::{
     Result, WHOLE_IMAGE,
-    gpu::{Gpu, ValidationMessages, Vulkan},
+    gpu::{Gpu, PICTURE_FORMAT, ValidationMessages, Vulkan},
     scene::{Camera, SceneRenderer},
 };
 
@@ -41,27 +41,11 @@ fn draw_pixels(
     extent: vk::Extent2D,
 ) -> Result<Vec<u8>> {
     let device = &gpu.device;
-    let vk::Extent2D { width, height } = extent;
-    let sides = 1..=gpu.max_image_side();
-    if !sides.contains(&width) || !sides.contains(&height) {
-        return Err(format!(
-            "A picture can't be {width}x{height}. {} draws 1 to {} pixels each way.",
-            gpu.driver,
-            sides.end()
-        )
-        .into());
-    }
-    let format = vk::Format::R8G8B8A8_SRGB;
-    let image = gpu.create_image(
-        extent,
-        format,
-        vk::ImageAspectFlags::COLOR,
-        vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
-    )?;
-    let renderer = SceneRenderer::new(gpu, format)?;
+    let image = gpu.create_picture_image(extent)?;
+    let renderer = SceneRenderer::new(gpu, PICTURE_FORMAT)?;
     let depth = renderer.create_depth_image(extent)?;
     let frame = renderer.prepare(None, entities, camera, extent)?;
-    let byte_count = width as usize * height as usize * 4;
+    let byte_count = extent.width as usize * extent.height as usize * 4;
     let buffer = gpu.create_buffer(byte_count, vk::BufferUsageFlags::TRANSFER_DST)?;
 
     gpu.run_commands(|commands| unsafe {
