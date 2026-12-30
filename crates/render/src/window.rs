@@ -1,12 +1,18 @@
-use std::{ffi::CString, rc::Rc};
+use std::{
+    ffi::CString,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use ash::{khr, vk};
+use egui::{ClippedPrimitive, epaint::ImageDelta};
 use world::Entity;
 
 use crate::{
     Result, WHOLE_IMAGE,
     gpu::{Gpu, Image, Surface, ValidationMessages, Vulkan},
     scene::{Camera, PreparedFrame, SceneRenderer},
+    text::TextRenderer,
 };
 
 /// Debug builds check every Vulkan call and return an error if one is wrong.
@@ -17,6 +23,7 @@ pub struct WindowRenderer {
     swapchain_loader: khr::swapchain::Device,
     swapchain: Option<Swapchain>,
     scene_renderer: SceneRenderer,
+    text_renderer: TextRenderer,
     frame_slots: [FrameSlot; 2],
     surface: Surface,
 }
@@ -83,15 +90,17 @@ impl WindowRenderer {
         })
         .ok_or("The graphics driver can't show sRGB colours in a window.")?;
 
+        let frame_slots = <[FrameSlot; 2]>::default();
         let mut renderer = Self {
             messages: messages.clone(),
             swapchain_loader: khr::swapchain::Device::new(&vulkan.instance, &gpu.device),
             scene_renderer: SceneRenderer::new(&gpu, format.format)?,
+            text_renderer: TextRenderer::new(&gpu, format.format, frame_slots.len())?,
             gpu,
             surface,
             format,
             swapchain: None,
-            frame_slots: Default::default(),
+            frame_slots,
         };
         for slot in &mut renderer.frame_slots {
             slot.commands = renderer.gpu.allocate_command_buffer()?;
@@ -109,20 +118,35 @@ impl WindowRenderer {
         Ok(renderer)
     }
 
+    /// The text to draw on top of every frame from now on, as `egui` laid it out. Keeps the last font
+    /// image if there's no new one.
+    pub fn set_text(
+        &mut self,
+        primitives: Vec<ClippedPrimitive>,
+        new_font_image: Option<ImageDelta>,
+        pixels_per_point: f32,
+    ) {
+        self.text_renderer
+            .set(primitives, new_font_image, pixels_per_point);
+    }
+
     pub fn driver(&self) -> &str {
         &self.gpu.driver
     }
 
     /// Takes the window's size in pixels. Leaves out models, which can't be drawn yet. Waits for the
-    /// screen's refresh. `Ok` can mean nothing was drawn: the window just changed, or no image came
-    /// free within a tenth of a second, as can happen on the Mac while the window is covered.
+    /// screen's refresh.
+    ///
+    /// Returns how much of the call went on waiting for the graphics chip and the screen, or `None`
+    /// if nothing was drawn: the window just changed, or no image came free within a tenth of a
+    /// second, as can happen on the Mac while the window is covered.
     pub fn draw(
         &mut self,
         entities: &[Entity],
         camera: &Camera,
         width: u32,
         height: u32,
-    ) -> Result<()> {
+    ) -> Result<Option<Duration>> {
         let result = self.draw_frame(entities, camera, (width, height));
         self.messages.check(result)
     }
@@ -140,30 +164,38 @@ impl WindowRenderer {
         entities: &[Entity],
         camera: &Camera,
         window_size: (u32, u32),
-    ) -> Result<()> {
-        let still_fits = |swapchain: &Swapchain| swapchain.window_size == window_size;
-        let swapchain = match self.swapchain.take().filter(still_fits) {
-            Some(swapchain) => swapchain,
-            None => self.create_swapchain(window_size)?,
+    ) -> Result<Option<Duration>> {
+        let mut waited = Duration::ZERO;
+        let swapchain = match self.swapchain.take() {
+            Some(swapchain) if swapchain.window_size == window_size => swapchain,
+            outdated => {
+                count_wait(&mut waited, || drop(outdated));
+                self.create_swapchain(window_size)?
+            }
         };
         let device = &self.gpu.device;
         let slot = &mut self.frame_slots[0];
         unsafe {
-            device.wait_for_fences(&[slot.finished], true, u64::MAX)?;
+            count_wait(&mut waited, || {
+                device.wait_for_fences(&[slot.finished], true, u64::MAX)
+            })?;
 
             const A_TENTH_OF_A_SECOND: u64 = 100_000_000;
-            let (index, mut outdated) = match swapchain.loader.acquire_next_image(
-                swapchain.handle,
-                A_TENTH_OF_A_SECOND,
-                slot.image_free,
-                vk::Fence::null(),
-            ) {
+            let next_image = count_wait(&mut waited, || {
+                swapchain.loader.acquire_next_image(
+                    swapchain.handle,
+                    A_TENTH_OF_A_SECOND,
+                    slot.image_free,
+                    vk::Fence::null(),
+                )
+            });
+            let (index, mut outdated) = match next_image {
                 Ok(image) => image,
                 Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => {
                     self.swapchain = Some(swapchain);
-                    return Ok(());
+                    return Ok(None);
                 }
-                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(()),
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error.into()),
             };
             let image = &swapchain.images[index as usize];
@@ -173,6 +205,7 @@ impl WindowRenderer {
                 camera,
                 swapchain.extent,
             )?;
+            count_wait(&mut waited, || self.text_renderer.upload_font_image())?;
 
             device.begin_command_buffer(
                 slot.commands,
@@ -187,6 +220,8 @@ impl WindowRenderer {
                 &swapchain.depth,
             );
             slot.frame = Some(frame);
+            self.text_renderer
+                .draw(slot.commands, image.handle, image.view, swapchain.extent)?;
             let ready_to_show = [vk::ImageMemoryBarrier2::default()
                 .image(image.handle)
                 .subresource_range(WHOLE_IMAGE)
@@ -216,22 +251,27 @@ impl WindowRenderer {
                         .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)])],
                 slot.finished,
             )?;
-            outdated |= match swapchain.loader.queue_present(
-                self.gpu.queue,
-                &vk::PresentInfoKHR::default()
-                    .wait_semaphores(&[image.drawn])
-                    .swapchains(&[swapchain.handle])
-                    .image_indices(&[index]),
-            ) {
+            let shown = count_wait(&mut waited, || {
+                swapchain.loader.queue_present(
+                    self.gpu.queue,
+                    &vk::PresentInfoKHR::default()
+                        .wait_semaphores(&[image.drawn])
+                        .swapchains(&[swapchain.handle])
+                        .image_indices(&[index]),
+                )
+            });
+            outdated |= match shown {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => true,
                 result => result?,
             };
-            if !outdated {
+            if outdated {
+                count_wait(&mut waited, || drop(swapchain));
+            } else {
                 self.swapchain = Some(swapchain);
             }
         }
         self.frame_slots.rotate_left(1);
-        Ok(())
+        Ok(Some(waited))
     }
 
     fn create_swapchain(&self, window_size: (u32, u32)) -> Result<Swapchain> {
@@ -285,6 +325,13 @@ impl WindowRenderer {
             Ok(swapchain)
         }
     }
+}
+
+fn count_wait<T>(waited: &mut Duration, wait: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = wait();
+    *waited += started.elapsed();
+    result
 }
 
 impl Drop for Swapchain {

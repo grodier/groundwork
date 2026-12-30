@@ -16,6 +16,7 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
+use tools::{FrameTimes, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
@@ -66,8 +67,14 @@ fn fly_until_closed(
     let mut is_flying = false;
     let mut skips_next_motion = false;
     let mut last_frame = Instant::now();
+    let mut frame_times = FrameTimes::default();
+    let mut text_panel = TextPanel::default();
     loop {
-        for event in events.poll_iter() {
+        // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
+        // the frame starts after it.
+        let mut next_event = events.poll_event();
+        let started = Instant::now();
+        while let Some(event) = next_event {
             let was_flying = is_flying;
             match event {
                 Event::Quit { .. } => return Ok(()),
@@ -104,20 +111,31 @@ fn fly_until_closed(
                 // other apps.
                 skips_next_motion = is_flying;
             }
+            next_event = events.poll_event();
         }
 
-        let now = Instant::now();
         if is_flying {
             let keys = held_keys(&events.keyboard_state());
-            fly(&mut camera, &keys, now - last_frame);
+            fly(&mut camera, &keys, started - last_frame);
         }
-        last_frame = now;
+        last_frame = started;
 
         if window.is_minimized() {
             thread::sleep(Duration::from_millis(100));
-        } else {
-            let (width, height) = window.size_in_pixels();
-            renderer.draw(entities, &camera, width, height)?;
+            continue;
+        }
+        let text = frame_times.text(started);
+        if let Some(laid_out) = text_panel.lay_out(text, window.pixel_density()) {
+            renderer.set_text(
+                laid_out.primitives,
+                laid_out.new_font_image,
+                laid_out.pixels_per_point,
+            );
+        }
+        let (width, height) = window.size_in_pixels();
+        if let Some(waited) = renderer.draw(entities, &camera, width, height)? {
+            let finished = Instant::now();
+            frame_times.add(finished, finished - started - waited);
         }
     }
 }

@@ -24,4 +24,6 @@ cargo run --release -p groundwork -- picture crates/groundwork/tests/boxes.json 
 | Click | Takes the mouse back |
 | Cmd+Q, or the close button | Quits |
 
+The window's top left shows how long the processor worked on the latest frame, and the worst in the last second. Waiting for the graphics chip or the screen doesn't count.
+
 The window opens with the mouse taken, so press Escape before you use the close button.

@@ -3,6 +3,7 @@
 use std::{
     fs,
     io::{BufRead, BufReader},
+    ops::Range,
     path::Path,
     process::{Child, Command, Stdio},
     thread,
@@ -14,6 +15,10 @@ use render::{Camera, draw_picture};
 
 const BOXES: &str = "tests/boxes.json";
 const SKY: [u8; 3] = [135, 206, 235];
+const WHITE: [u8; 3] = [255, 255, 255];
+/// Where the frame times are in the window, with room for times up to 99.9 ms.
+const PANEL_COLUMNS: Range<usize> = 8..290;
+const PANEL_ROWS: Range<usize> = 8..35;
 
 struct Desktop {
     display: String,
@@ -99,10 +104,13 @@ impl Desktop {
         let entities = world::read_scene(Path::new(BOXES)).unwrap().entities;
         let picture = draw_picture(&entities, camera, width, height).unwrap();
         let rgba_pixels = picture.rgba_pixels.as_chunks().0;
-        let pixels: Vec<[u8; 3]> = rgba_pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
+        let picture = Screen {
+            width: width as usize,
+            pixels: rgba_pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect(),
+        };
         let mut corner = None;
         self.wait_until("the picture", |screen| {
-            corner = screen.find(&pixels, width as usize);
+            corner = screen.find(&picture);
             corner.is_some()
         });
         corner.unwrap()
@@ -122,20 +130,19 @@ impl Desktop {
     }
 
     #[track_caller]
-    fn wait_until_still(&self) -> Screen {
-        let mut last = self.screen();
+    fn wait_until_still(&self, view: impl Fn(&Screen) -> Vec<[u8; 3]>) -> Vec<[u8; 3]> {
+        let mut last = view(&self.screen());
         self.wait_until("the view stop", |_| {
             thread::sleep(Duration::from_millis(300));
-            let screen = self.screen();
-            let is_still = screen == last;
-            last = screen;
+            let view = view(&self.screen());
+            let is_still = view == last;
+            last = view;
             is_still
         });
         last
     }
 }
 
-#[derive(PartialEq)]
 struct Screen {
     width: usize,
     pixels: Vec<[u8; 3]>,
@@ -146,30 +153,48 @@ impl Screen {
         self.pixels[y * self.width + x] == SKY
     }
 
-    fn part(&self, (left, top): (usize, usize), width: usize, height: usize) -> Vec<[u8; 3]> {
-        self.pixels
-            .chunks(self.width)
-            .skip(top)
-            .take(height)
-            .flat_map(|row| &row[left..left + width])
-            .copied()
-            .collect()
+    fn height(&self) -> usize {
+        self.pixels.len() / self.width
     }
 
-    fn find(&self, picture: &[[u8; 3]], width: usize) -> Option<(usize, usize)> {
-        let last_corner = self
-            .pixels
-            .len()
-            .checked_sub(picture.len() / width * self.width)?;
-        (0..=last_corner)
-            .find(|corner| {
-                corner % self.width + width <= self.width
-                    && picture
-                        .chunks(width)
-                        .zip(self.pixels[*corner..].chunks(self.width))
-                        .all(|(wanted, row)| row.starts_with(wanted))
+    /// What a window shows of the scene, leaving out the frame times.
+    fn view(
+        &self,
+        (left, top): (usize, usize),
+        width: usize,
+        height: usize,
+    ) -> impl Iterator<Item = [u8; 3]> {
+        (0..height).flat_map(move |y| {
+            let row = &self.pixels[(top + y) * self.width + left..][..width];
+            let panel = if PANEL_ROWS.contains(&y) {
+                PANEL_COLUMNS
+            } else {
+                0..0
+            };
+            row[..panel.start].iter().chain(&row[panel.end..]).copied()
+        })
+    }
+
+    fn find(&self, picture: &Screen) -> Option<(usize, usize)> {
+        let (width, height) = (picture.width, picture.height());
+        let rows = 0..=self.height().checked_sub(height)?;
+        let columns = 0..=self.width.checked_sub(width)?;
+        rows.flat_map(|top| columns.clone().map(move |left| (left, top)))
+            .find(|&corner| {
+                self.view(corner, width, height)
+                    .eq(picture.view((0, 0), width, height))
             })
-            .map(|corner| (corner % self.width, corner / self.width))
+    }
+
+    /// White text on a panel that darkens the sky without hiding it.
+    fn has_frame_times(&self, (left, top): (usize, usize)) -> bool {
+        let row = |y| &self.pixels[(top + y) * self.width + left..][PANEL_COLUMNS];
+        let [beside_text, ..] = *row(20) else {
+            unreachable!()
+        };
+        let is_dark = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
+        beside_text.into_iter().zip(SKY).all(is_dark)
+            && PANEL_ROWS.clone().any(|y| row(y).contains(&WHITE))
     }
 }
 
@@ -196,17 +221,21 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     let app = desktop.open_boxes("front");
 
     let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
-    desktop.wait_for_picture(&front, 1280, 720);
+    let wait_for_window = |width, height| {
+        let corner = desktop.wait_for_picture(&front, width, height);
+        desktop.wait_until("the frame times", |screen| screen.has_frame_times(corner));
+    };
+    wait_for_window(1280, 720);
     for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
         ));
-        desktop.wait_for_picture(&front, width, height);
+        wait_for_window(width, height);
     }
     desktop.xdotool("search --name ^Groundwork$ windowminimize");
     desktop.wait_until("an empty desktop", |screen| !screen.pixels.contains(&SKY));
     desktop.xdotool("search --name ^Groundwork$ windowactivate");
-    desktop.wait_for_picture(&front, 800, 600);
+    wait_for_window(800, 600);
     let text = desktop.close(app);
     assert!(
         text.starts_with("Opened a window of 1280x720 pixels with "),
@@ -226,9 +255,12 @@ fn the_mouse_and_keys_fly_you_around() {
     // Early movements can be lost while the window opens, so look up until it shows, then back down
     // to where looking stops.
     let start = desktop.screen();
+    let start: Vec<_> = start.view((left, top), 1280, 720).collect();
     desktop.wait_until("the view turn", |screen| {
         desktop.xdotool("mousemove_relative -- 0 -100");
-        *screen != start
+        !screen
+            .view((left, top), 1280, 720)
+            .eq(start.iter().copied())
     });
     desktop.xdotool("mousemove_relative 0 2000");
     desktop.wait_for_picture(&straight_down, 1280, 720);
@@ -296,7 +328,7 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
         "windowsize --sync {window} 640 360 windowmove --sync {window} 0 0"
     ));
     let (left, top) = desktop.wait_for_picture(&front, 640, 360);
-    let view = |screen: &Screen| screen.part((left, top), 640, 360);
+    let view = |screen: &Screen| screen.view((left, top), 640, 360).collect::<Vec<_>>();
     let click = || {
         let (x, y) = (left + 100, top + 100);
         desktop.wait_until("the mouse move freely", |_| {
@@ -323,9 +355,9 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
         desktop.xdotool("keydown w");
         desktop.wait_until("the view move", |screen| view(screen) != start);
         desktop.xdotool(free_the_mouse);
-        let freed = view(&desktop.wait_until_still());
+        let freed = desktop.wait_until_still(view);
         desktop.xdotool("mousemove_relative 50 0 mousemove_relative 50 0");
-        let moved = view(&desktop.wait_until_still());
+        let moved = desktop.wait_until_still(view);
         assert!(
             moved == freed,
             "the mouse turned the view after {free_the_mouse}"
@@ -334,7 +366,7 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
 
         click();
         desktop.xdotool("mousemove_relative 300 0");
-        let clicked = view(&desktop.wait_until_still());
+        let clicked = desktop.wait_until_still(view);
         assert!(clicked == freed, "the view jumped after {free_the_mouse}");
         desktop.xdotool("mousemove_relative 50 0");
         desktop.wait_until("the view turn", |screen| view(screen) != freed);
