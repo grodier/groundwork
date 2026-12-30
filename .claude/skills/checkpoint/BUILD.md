@@ -2,7 +2,7 @@
 
 You coordinate, review and merge. Builders write the code, so your own context lasts until the checkpoint. Everything that matters is on GitHub, so any session can carry on.
 
-The user typing `/checkpoint` is their permission to push `claude/slice-<number>` branches, `claude/repair-<number of the PR that broke it>` for section 5, or `claude/checkpoint-<number>-fixes` for section 6, open their PRs and merge them by the rules below.
+The user typing `/checkpoint` is their permission to push `claude/slice-<number>` branches, `claude/repair-<number of the PR that broke it>` for section 5, or `claude/checkpoint-<number>-fixes` and `claude/checkpoint-<number>-lessons` for section 6, open their PRs and merge them by the rules below.
 
 Only you edit the checkpoint issue, never a subagent. Read it again just before every save, and change only the section you mean to.
 
@@ -22,7 +22,7 @@ Put each slice in the first state that fits. Count only PRs whose branch is in t
 - **pushed**: `claude/slice-<number>` is on GitHub without a PR. Give it to a new builder to finish.
 - **not started**.
 
-Look for a PR from `claude/checkpoint-<number>-fixes` too, even a merged one. If it waits for the user, treat it as a slice that does. Otherwise section 6 carries on with it.
+Look for PRs from `claude/checkpoint-<number>-fixes` and `claude/checkpoint-<number>-lessons` too, even merged ones. If one waits for the user, treat it as a slice that does. Otherwise section 6 carries on with it.
 
 ## 2. Put them in order
 
@@ -83,6 +83,6 @@ Don't undo or repair anything until the user agrees. Then record what they agree
 
 ## 6. Finish
 
-When every slice's issue is closed, `main` passes its checks and the checkpoint has no `merging-paused` label, follow [REVIEW.md](REVIEW.md).
+When every slice's issue is closed, `main` passes its checks and the checkpoint has no `merging-paused` label, follow section 1 of [LESSONS.md](LESSONS.md), then [REVIEW.md](REVIEW.md), then the rest of LESSONS.md.
 
-After the order table, tell the user only about a slice that waits for them, a pause, a check that's stuck, and the end. When nothing more can be built or merged without them, and `main` passes its checks, reply with a table of the slices, their PRs and what each one left is waiting for. Add every difference from the brief and every issue the review filed.
+After the order table, tell the user only about a slice that waits for them, a pause, a check that's stuck, and the end. When nothing more can be built or merged without them, and `main` passes its checks, reply with a table of the slices, their PRs and what each one left is waiting for. Add every difference from the brief and every issue the review filed, and link the lessons and the Rust change.
