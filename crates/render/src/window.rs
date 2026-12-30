@@ -3,7 +3,7 @@ use std::ffi::CString;
 use ash::{khr, vk};
 
 use crate::{
-    Result, WHOLE_IMAGE, fill_with_sky,
+    Result, SKY_LINEAR, WHOLE_IMAGE,
     gpu::{Gpu, Surface, ValidationMessages, Vulkan},
 };
 
@@ -258,5 +258,30 @@ impl Drop for WindowRenderer {
                 self.gpu.device.destroy_fence(slot.finished, None);
             }
         }
+    }
+}
+
+fn fill_with_sky(device: &ash::Device, commands: vk::CommandBuffer, image: vk::Image) {
+    let ready_to_fill = [vk::ImageMemoryBarrier2::default()
+        .image(image)
+        .subresource_range(WHOLE_IMAGE)
+        .src_stage_mask(vk::PipelineStageFlags2::CLEAR)
+        .dst_stage_mask(vk::PipelineStageFlags2::CLEAR)
+        .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+        .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)];
+    unsafe {
+        device.cmd_pipeline_barrier2(
+            commands,
+            &vk::DependencyInfo::default().image_memory_barriers(&ready_to_fill),
+        );
+        device.cmd_clear_color_image(
+            commands,
+            image,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &vk::ClearColorValue {
+                float32: SKY_LINEAR,
+            },
+            &[WHOLE_IMAGE],
+        );
     }
 }

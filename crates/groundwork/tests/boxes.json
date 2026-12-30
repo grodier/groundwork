@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "entities": [
+    { "id": "g4t9w2k7m1x8q5zb", "name": "ground", "shape": "box",
+      "position": [0, -1, 0], "size": [30, 1, 30], "color": "#5a8f4e" },
+    { "id": "c8n3v6r1d9j4h7ps", "name": "crate", "shape": "box",
+      "position": [-3, 0, 1], "size": [2, 2, 2], "color": "#c8553d" },
+    { "id": "f2y7b5k9w3m8t1xq", "name": "turned plank", "shape": "box",
+      "position": [2.5, 0, 0], "rotation": [0, 35, 0], "size": [5, 0.6, 1], "color": "#e0b03c" },
+    { "id": "z6h1p8s4n7c2v5gr", "name": "leaning slab", "shape": "box",
+      "position": [0, 0.3, -4], "rotation": [20, -30, 25], "size": [1, 5, 3], "color": "#3f6fb5" },
+    { "id": "q3x9d5j2r8f6k1wt", "name": "floating chip", "shape": "box",
+      "position": [2, 2.5, 2], "rotation": [45, 45, 0], "size": [0.5, 0.5, 0.5], "color": "#ffffff" },
+    { "id": "m7b4g1y6t9w3n8hc", "name": "far tower", "shape": "box",
+      "position": [900, 0, -4000], "size": [300, 900, 300], "color": "#8a7fa8" }
+  ],
+  "viewpoints": [
+    { "name": "front", "position": [3, 4, 11], "look_at": [0, 1, 0] },
+    { "name": "above", "position": [0, 16, 0], "look_at": [0, 0, 0] }
+  ]
+}
