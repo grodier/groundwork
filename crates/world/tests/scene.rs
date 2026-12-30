@@ -203,6 +203,17 @@ fn an_entity_is_a_shape_or_a_model() {
 }
 
 #[test]
+fn a_size_is_above_zero_in_every_direction() {
+    for size in ["[0, 1, 200]", "[200, -1, 200]", "[200, 1, -0.5]"] {
+        let error = read("size", &sample_with("[200, 1, 200]", size)).unwrap_err();
+        assert_eq!(
+            error, "`ground` at line 4 needs a size above zero in every direction",
+            "{size}"
+        );
+    }
+}
+
+#[test]
 fn a_color_is_six_hex_digits() {
     for color in ["green", "#5a8f4", "#5a8f4g", "#+a8f4e", "5a8f4e"] {
         let problem = format!("`{color}` isn't a colour like `#5a8f4e` at line 5 ");
