@@ -1,4 +1,10 @@
-use std::{env, error::Error, path::Path, process::ExitCode};
+use std::{
+    env,
+    error::Error,
+    io::{self, ErrorKind, Write},
+    path::Path,
+    process::ExitCode,
+};
 
 use glam::DVec3;
 
@@ -83,16 +89,23 @@ fn list(file: &str) -> Result<(), Box<dyn Error>> {
         name_width = name_width.max(entity.name.chars().count());
         appearance_width = appearance_width.max(shape_or_model(entity).chars().count());
     }
-    for entity in &entities {
-        println!(
+    let mut stdout = io::stdout().lock();
+    let printed = entities.iter().try_for_each(|entity| {
+        writeln!(
+            stdout,
             "{}  {:name_width$}  {:appearance_width$}  {}",
             entity.id,
             entity.name,
             shape_or_model(entity),
             entity.position
-        );
+        )
+    });
+    match printed {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+            Err(format!("Couldn't print the list: {error}").into())
+        }
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn shape_or_model(entity: &Entity) -> &str {

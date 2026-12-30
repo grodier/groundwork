@@ -1,6 +1,7 @@
 use std::{
     fs,
-    process::{Command, Output},
+    io::{BufRead, BufReader},
+    process::{Command, Output, Stdio},
 };
 
 fn groundwork(arguments: &[&str]) -> Output {
@@ -57,6 +58,58 @@ k3v9x2m7q4t8w1zc  ground  box             [0, -1, 0]
 p7d2n5r8y1b6h3fj  hut     models/hut.glb  [12, 0, -4]
 "
     );
+}
+
+#[test]
+fn list_stops_quietly_when_its_reader_closes_early() {
+    let entities: Vec<String> = (0..20_000)
+        .map(|number| {
+            format!(
+                r##"{{ "id": "{number:016}", "name": "crate", "shape": "box",
+                    "position": [0, 0, 0], "size": [1, 1, 1], "color": "#5a8f4e" }}"##
+            )
+        })
+        .collect();
+    let scene = format!("{}/large.json", env!("CARGO_TARGET_TMPDIR"));
+    fs::write(
+        &scene,
+        format!(
+            r#"{{ "format": 1, "entities": [{}], "viewpoints": [] }}"#,
+            entities.join(",")
+        ),
+    )
+    .unwrap();
+
+    let mut list = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["list", &scene])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The list is far longer than a pipe holds, so `list` can't finish before the reader closes.
+    let mut reader = BufReader::new(list.stdout.take().unwrap());
+    let mut first_line = String::new();
+    reader.read_line(&mut first_line).unwrap();
+    drop(reader);
+
+    let output = list.wait_with_output().unwrap();
+    assert_eq!(first_line, "0000000000000000  crate  box  [0, 0, 0]\n");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert!(output.status.success(), "{}", output.status);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_list_it_cannot_print_is_an_error() {
+    let full_disk = fs::File::create("/dev/full").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["list", "tests/sample.json"])
+        .stdout(full_disk)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.starts_with("Couldn't print the list: "), "{text}");
 }
 
 #[test]
