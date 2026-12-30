@@ -60,7 +60,6 @@ impl Desktop {
             .unwrap()
     }
 
-    /// Returns what the app printed.
     #[track_caller]
     fn close(&self, app: Child) -> String {
         let closed = self.command("wmctrl").args(["-c", "Groundwork"]).status();
@@ -95,7 +94,6 @@ impl Desktop {
         Screen { width, pixels }
     }
 
-    /// Returns the picture's top left corner.
     #[track_caller]
     fn wait_for_picture(&self, camera: &Camera, width: u32, height: u32) -> (usize, usize) {
         let entities = world::read_scene(Path::new(BOXES)).unwrap().entities;
@@ -247,7 +245,8 @@ fn the_mouse_and_keys_fly_you_around() {
     desktop.wait_for_picture(&camera, 1280, 720);
 
     // The ground reaches 15 metres each way. Flying forward or back leaves the middle of the view on
-    // the same spot, and only climbing or backing away makes the corners pass the ground's edge.
+    // the same spot. Climbing or backing away puts sky in both bottom corners, and flying sideways
+    // puts it in one.
     let middle = (left + 640, top + 360);
     let bottom = (left + 640, top + 719);
     let corners = [(left, top + 719), (left + 1279, top + 719)];

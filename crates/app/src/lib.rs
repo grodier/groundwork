@@ -20,8 +20,7 @@ use world::Entity;
 
 pub use flying::{Keys, fly, turn};
 
-/// Opens a window and flies around `entities` until it's closed, starting at `camera`.
-pub fn run(entities: &[Entity], camera: Camera) -> Result<(), Box<dyn Error>> {
+pub fn run(entities: &[Entity], start: Camera) -> Result<(), Box<dyn Error>> {
     // Otherwise the click that brings the window to the front only does that, and flying again
     // takes a second one.
     hint::set(hint::names::MOUSE_FOCUS_CLICKTHROUGH, "1");
@@ -51,7 +50,7 @@ pub fn run(entities: &[Entity], camera: Camera) -> Result<(), Box<dyn Error>> {
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let result = fly_until_closed(&sdl, &window, &mut events, &mut renderer, entities, camera);
+    let result = fly_until_closed(&sdl, &window, &mut events, &mut renderer, entities, start);
     renderer.close(result)
 }
 

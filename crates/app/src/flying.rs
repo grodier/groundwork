@@ -7,7 +7,6 @@ const METRES_PER_SECOND: f64 = 5.0;
 const FAST_METRES_PER_SECOND: f64 = 50.0;
 const DEGREES_PER_MOUSE_STEP: f64 = 0.1;
 
-/// Which way the held keys ask to fly.
 #[derive(Default)]
 pub struct Keys {
     pub forward: bool,
@@ -38,9 +37,8 @@ pub fn fly(camera: &mut Camera, keys: &Keys, elapsed: Duration) {
     camera.position += direction.clamp_length_max(1.0) * speed * elapsed.as_secs_f64();
 }
 
-/// Takes how far the mouse moved to the right and down. Stops at straight up and straight down.
-pub fn turn(camera: &mut Camera, right: f32, down: f32) {
+pub fn turn(camera: &mut Camera, steps_right: f32, steps_down: f32) {
     let radians = |steps: f32| (f64::from(steps) * DEGREES_PER_MOUSE_STEP).to_radians();
-    camera.yaw -= radians(right);
-    camera.pitch = (camera.pitch - radians(down)).clamp(-FRAC_PI_2, FRAC_PI_2);
+    camera.yaw -= radians(steps_right);
+    camera.pitch = (camera.pitch - radians(steps_down)).clamp(-FRAC_PI_2, FRAC_PI_2);
 }

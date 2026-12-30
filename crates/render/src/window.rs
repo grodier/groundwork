@@ -16,7 +16,7 @@ pub struct WindowRenderer {
     format: vk::SurfaceFormatKHR,
     swapchain_loader: khr::swapchain::Device,
     swapchain: Option<Swapchain>,
-    scene: SceneRenderer,
+    scene_renderer: SceneRenderer,
     frame_slots: [FrameSlot; 2],
     surface: Surface,
 }
@@ -86,7 +86,7 @@ impl WindowRenderer {
         let mut renderer = Self {
             messages: messages.clone(),
             swapchain_loader: khr::swapchain::Device::new(&vulkan.instance, &gpu.device),
-            scene: SceneRenderer::new(&gpu, format.format)?,
+            scene_renderer: SceneRenderer::new(&gpu, format.format)?,
             gpu,
             surface,
             format,
@@ -167,16 +167,19 @@ impl WindowRenderer {
                 Err(error) => return Err(error.into()),
             };
             let image = &swapchain.images[index as usize];
-            let frame =
-                self.scene
-                    .prepare(slot.frame.take(), entities, camera, swapchain.extent)?;
+            let frame = self.scene_renderer.prepare(
+                slot.frame.take(),
+                entities,
+                camera,
+                swapchain.extent,
+            )?;
 
             device.begin_command_buffer(
                 slot.commands,
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            self.scene.draw(
+            self.scene_renderer.draw(
                 slot.commands,
                 &frame,
                 image.handle,
@@ -244,7 +247,7 @@ impl WindowRenderer {
             let slots = self.frame_slots.len() as u32;
             let mut swapchain = Swapchain {
                 gpu: self.gpu.clone(),
-                depth: self.scene.create_depth_image(extent)?,
+                depth: self.scene_renderer.create_depth_image(extent)?,
                 handle: self.swapchain_loader.create_swapchain(
                     &vk::SwapchainCreateInfoKHR::default()
                         .surface(self.surface.handle)
