@@ -19,6 +19,7 @@ fn prints_help() {
         &["--help", "picture"],
         &["picture", "--help"],
         &["list", "--help"],
+        &["open", "--help"],
     ] {
         let output = groundwork(arguments);
         assert!(output.status.success());
@@ -74,6 +75,17 @@ fn a_scene_it_cannot_list_is_an_error() {
         let text = String::from_utf8(output.stderr).unwrap();
         assert!(text.starts_with("`list` takes a scene file\n"), "{text}");
     }
+}
+
+#[test]
+fn open_takes_nothing_after_it() {
+    let output = groundwork(&["open", "scene.json"]);
+    assert_eq!(output.status.code(), Some(2));
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        text.starts_with("`open` takes nothing after it\n"),
+        "{text}"
+    );
 }
 
 #[test]

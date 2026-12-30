@@ -8,7 +8,8 @@ On a Mac with an Apple chip and macOS 26 or later, or on Ubuntu:
 
 ```sh
 ./setup.sh
+cargo run -p groundwork -- open
 cargo run -p groundwork -- picture sky.png
 ```
 
-`picture` draws once, saves the file and quits.
+`open` shows the sky in a window until you close it. `picture` draws once, saves the file and quits.
