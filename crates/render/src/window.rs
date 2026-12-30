@@ -13,12 +13,12 @@ use crate::{
 pub struct WindowRenderer {
     messages: ValidationMessages,
     gpu: Rc<Gpu>,
-    surface: Surface,
     format: vk::SurfaceFormatKHR,
     swapchain_loader: khr::swapchain::Device,
     swapchain: Option<Swapchain>,
     scene: SceneRenderer,
     frame_slots: [FrameSlot; 2],
+    surface: Surface,
 }
 
 struct Swapchain {
