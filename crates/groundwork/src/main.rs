@@ -1,15 +1,18 @@
+mod bench;
+
 use std::{
     env,
     error::Error,
     io::{self, ErrorKind, Write},
     path::Path,
     process::ExitCode,
+    time::Instant,
 };
 
 use glam::DVec3;
 
 use render::Camera;
-use world::{Appearance, Entity, Viewpoint};
+use world::{Appearance, Entity, Scene, Viewpoint};
 
 const HELP: &str = "\
 Usage: groundwork [OPTION]
@@ -18,11 +21,15 @@ Usage: groundwork [OPTION]
        groundwork picture <scene.json> <file.png> [--from <viewpoint>]
                           [--position <x,y,z> --look-at <x,y,z>]
                           [--size <width>x<height>]
+       groundwork bench <scene.json> [--from <viewpoint>]
+                        [--size <width>x<height>]
 
 Commands:
   list           Print the ID, name, shape or model, and position of each entity
   open           Fly around a scene in a window
   picture        Draw a scene and save it, without opening a window
+  bench          Time how long a scene takes to draw, without opening a window.
+                 Draws 10 frames to warm up, then times 300
 
 In the window:
   Mouse          Look around
@@ -37,7 +44,8 @@ Options:
   --from         Viewpoint to start or draw from [default: the scene's first]
   --position     Where to draw from instead of a viewpoint, in metres
   --look-at      The point to look at from --position
-  --size         Size of the picture in pixels [default: 1280x720]
+  --size         Size to draw in pixels [default: 1280x720 for `picture`, and the
+                 main display's size for `bench`]
   -h, --help     Print help
   -V, --version  Print version";
 
@@ -64,7 +72,7 @@ fn main() -> ExitCode {
 
 fn run(arguments: &[&str]) -> Result<(), Problem> {
     match arguments {
-        [] | ["-h" | "--help", ..] | ["list" | "open" | "picture", "-h" | "--help"] => {
+        [] | ["-h" | "--help", ..] | ["list" | "open" | "picture" | "bench", "-h" | "--help"] => {
             println!("{HELP}")
         }
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
@@ -86,6 +94,11 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
                 "`picture` takes a scene file, then a .png file to save".into(),
             ));
         }
+        ["bench", scene, options @ ..] if !scene.starts_with('-') => {
+            let options = parse_bench_options(options).map_err(Problem::Usage)?;
+            bench(scene, options).map_err(Problem::Failed)?;
+        }
+        ["bench", ..] => return Err(Problem::Usage("`bench` takes a scene file".into())),
         [argument, ..] => {
             return Err(Problem::Usage(format!("Unknown argument: {argument}")));
         }
@@ -141,11 +154,16 @@ fn parse_open_options<'a>(options: &[&'a str]) -> Result<Option<&'a str>, String
 
 fn open(scene_file: &str, viewpoint_name: Option<&str>) -> Result<(), Box<dyn Error>> {
     let scene = world::read_scene(Path::new(scene_file))?;
+    let camera = starting_camera(&scene, viewpoint_name)?;
+    warn_about_models(&scene.entities);
+    warn_about_debug_build();
+    app::run(&scene.entities, camera)
+}
+
+fn starting_camera(scene: &Scene, viewpoint_name: Option<&str>) -> Result<Camera, Box<dyn Error>> {
     let advice = "Add one to the file";
     let viewpoint = find_viewpoint(&scene.viewpoints, viewpoint_name, advice)?;
-    let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at)?;
-    warn_about_models(&scene.entities);
-    app::run(&scene.entities, camera)
+    Camera::looking_at(viewpoint.position, viewpoint.look_at)
 }
 
 struct PictureOptions<'a> {
@@ -216,6 +234,55 @@ fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), 
     tools::save_png(Path::new(file), width, height, &picture.rgba_pixels)?;
     println!("Drew {file} with {}", picture.driver);
     Ok(())
+}
+
+struct BenchOptions<'a> {
+    viewpoint_name: Option<&'a str>,
+    size: Option<(u32, u32)>,
+}
+
+fn parse_bench_options<'a>(options: &[&'a str]) -> Result<BenchOptions<'a>, String> {
+    let (mut viewpoint_name, mut size) = (None, None);
+    let mut options = options.iter();
+    while let Some(&option) = options.next() {
+        let mut value = || options.next().ok_or(format!("{option} needs a value"));
+        match option {
+            "--from" => viewpoint_name = Some(*value()?),
+            "--size" => size = Some(parse_size(value()?)?),
+            _ => return Err(format!("Unknown argument: {option}")),
+        }
+    }
+    Ok(BenchOptions {
+        viewpoint_name,
+        size,
+    })
+}
+
+fn bench(scene_file: &str, options: BenchOptions) -> Result<(), Box<dyn Error>> {
+    let start = Instant::now();
+    let scene = world::read_scene(Path::new(scene_file))?;
+    let load_time = start.elapsed();
+    let camera = starting_camera(&scene, options.viewpoint_name)?;
+    warn_about_models(&scene.entities);
+    warn_about_debug_build();
+    let (width, height) = options
+        .size
+        .or_else(app::main_display_size)
+        .unwrap_or((1280, 720));
+    let (driver, frames) = bench::draw_frames(&scene.entities, &camera, width, height)?;
+    println!(
+        "Drew {} frames of {width}x{height} with {driver}",
+        frames.len()
+    );
+    print!("{}", bench::table(&frames));
+    println!("Loading the file took {}", bench::milliseconds(load_time));
+    Ok(())
+}
+
+fn warn_about_debug_build() {
+    if cfg!(debug_assertions) {
+        eprintln!("Debug build: these times are too high");
+    }
 }
 
 fn warn_about_models(entities: &[Entity]) {
