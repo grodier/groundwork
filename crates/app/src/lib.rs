@@ -7,11 +7,10 @@ use render::WindowRenderer;
 pub fn run() -> Result<(), Box<dyn Error>> {
     let sdl = sdl3::init()?;
     let video = sdl.video()?;
-    video
-        .vulkan_load_library(render::VULKAN_LIBRARY)
-        .map_err(|error| {
-            format!("Vulkan isn't installed. Run ./setup.sh to fix this. ({error})")
-        })?;
+    if let Err(error) = video.vulkan_load_library(render::VULKAN_LIBRARY) {
+        render::check_vulkan()?;
+        return Err(error.into());
+    }
     let mut window = video
         .window("Groundwork", 1280, 720)
         .vulkan()

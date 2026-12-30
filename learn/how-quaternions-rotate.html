@@ -67,7 +67,7 @@ summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{fon
 <p>To turn the hut, the program turns each of its corners the same way. Follow one point, the dot in front of the door. It gets multiplied twice, once on each side:</p>
 <pre tabindex="0">quaternion × point × opposite</pre>
 <p>The opposite is the same quaternion with its arrow flipped. The first multiplication takes the point half the way (dark) but can knock it a little off course. The second takes it the rest of the way (pink) and puts that right.</p>
-<p>You never do these sums. The maths library does.</p></li>
+<p>In Rust you never do these sums. The maths library does.</p></li>
 </ol>
 <div class="try" id="try" hidden>
 <div class="pick" id="pick" role="group" aria-label="Aim the stick"><button data-aim="0,1,0">Up</button><button data-aim="1,0,0">Right</button><button data-aim="0,0,1">Towards you</button><button data-aim="1,1,0">Leaning</button></div>
@@ -105,13 +105,21 @@ return [...arrow, w]</pre>
 <pre tabindex="0">fn quaternion_from_degrees(degrees: [f64; 3]) -&gt; DQuat {
     let [tilt, turn, roll] = degrees.map(f64::to_radians);
     DQuat::from_euler(EulerRot::YXZ, turn, tilt, roll)
-}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/src/saved.rs#L151-L154">saved.rs, lines 151 to 154</a></div>
+}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/1f6cb56a95fcd6533fdd5d3032f8a28323743f68/crates/world/src/saved.rs#L151-L154">saved.rs, lines 151 to 154</a></div>
 <div class="code"><h3>Each entity keeps one</h3>
 <p>It only says which way the stick points. The stick always goes through the entity’s position, which for a box is the middle of its base. The picture above uses the hut’s middle, because it’s easier to see.</p>
-<pre tabindex="0">pub rotation: DQuat,</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/src/lib.rs#L21">lib.rs, line 21</a></div>
+<pre tabindex="0">pub rotation: DQuat,</pre><a class="src" href="https://github.com/grodier/groundwork/blob/1f6cb56a95fcd6533fdd5d3032f8a28323743f68/crates/world/src/lib.rs#L21">lib.rs, line 21</a></div>
 <div class="code"><h3>Moving a point is one <code>*</code></h3>
-<p>That’s all of step 6. Only our tests do it so far. This one checks that the front of the hut ends up at 45°. <a href="https://github.com/grodier/groundwork/issues/10">Drawing a saved scene</a> will be the first real use.</p>
-<pre tabindex="0">assert!((rotation * DVec3::Z).abs_diff_eq(turned, 1e-12));</pre><a class="src" href="https://github.com/grodier/groundwork/blob/d094eebf12e59dc64ece908889c9b84b546abdf5/crates/world/tests/scene.rs#L80">scene.rs, line 80</a></div>
+<p>In Rust, that’s all of step 6. Only our tests do it there. This one checks that the front of the hut ends up at 45°.</p>
+<pre tabindex="0">assert!((rotation * DVec3::Z).abs_diff_eq(turned, 1e-12));</pre><a class="src" href="https://github.com/grodier/groundwork/blob/1f6cb56a95fcd6533fdd5d3032f8a28323743f68/crates/world/tests/scene.rs#L80">scene.rs, line 80</a></div>
+<div class="code"><h3>The graphics chip turns every corner</h3>
+<p>To draw a scene, the chip turns each corner of each box. Its program, a shader, does step 6 with our own function. It’s a shorter sum with the same answer.</p>
+<pre tabindex="0">float3 rotate(float3 vector, float4 quaternion)
+{
+    float3 twice_cross = 2 * cross(quaternion.xyz, vector);
+    return vector + quaternion.w * twice_cross + cross(quaternion.xyz, twice_cross);
+}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/1f6cb56a95fcd6533fdd5d3032f8a28323743f68/crates/render/src/scene.slang#L29-L33">scene.slang, lines 29 to 33</a>
+<p style="margin-top:14px">The way the camera faces is a quaternion too. <a class="src" href="https://github.com/grodier/groundwork/blob/1f6cb56a95fcd6533fdd5d3032f8a28323743f68/crates/render/src/scene.rs#L350">scene.rs, line 350</a></p></div>
 <h3>The mistake to avoid</h3>
 <p>Don’t change one of the four numbers by itself. The arrow and w have to stay in balance, or the hut comes out the wrong size. Change the angles and make a new quaternion instead.</p>
 <p>Want to see how the multiplying works? 3Blue1Brown and Ben Eater’s <a href="https://eater.net/quaternions">interactive lessons</a> start gently and go much further.</p>
@@ -120,10 +128,10 @@ return [...arrow, w]</pre>
 <section class="band sea"><div class="in"><h2>Try it</h2><p>Another entity has x 0.71, y 0, z 0 and w 0.71. What happened to it?</p>
 <details><summary>Show the answer</summary><p>It fell flat on its front. Only x has anything in it, so the stick points right. An arrow of 0.71 with w at 0.71 is a quarter turn, 90°. In step 2, pick “Right” and turn it 90° to watch it tip over.</p></details></div></section>
 
-<footer class="band"><div class="in"><p>Written 28 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/d094eebf12e59dc64ece908889c9b84b546abdf5">d094eeb</a>. Covers <code>crates/world/src/saved.rs</code>, <code>crates/world/src/lib.rs</code> and <code>crates/world/tests/scene.rs</code>.</p>
+<footer class="band"><div class="in"><p>Written 28 December 2026 and updated 30 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/1f6cb56a95fcd6533fdd5d3032f8a28323743f68">1f6cb56</a>. Covers <code>crates/world/src/saved.rs</code>, <code>crates/world/src/lib.rs</code>, <code>crates/world/tests/scene.rs</code>, <code>crates/render/src/scene.slang</code> and <code>crates/render/src/scene.rs</code>.</p>
 <p><a href="index.html">All pages</a></p></div></footer>
 
-<script type="application/json" id="learn">{"question": "How do quaternions rotate things?", "written": "2026-12-28", "kind": "engine", "commits": {"d094eebf12e59dc64ece908889c9b84b546abdf5": ["crates/world/src/saved.rs", "crates/world/src/lib.rs", "crates/world/tests/scene.rs"]}}</script>
+<script type="application/json" id="learn">{"question": "How do quaternions rotate things?", "written": "2026-12-30", "kind": "engine", "commits": {"1f6cb56a95fcd6533fdd5d3032f8a28323743f68": ["crates/world/src/saved.rs", "crates/world/src/lib.rs", "crates/world/tests/scene.rs", "crates/render/src/scene.slang", "crates/render/src/scene.rs"]}}</script>
 <script>{
 const byId=id=>document.getElementById(id),rad=degrees=>degrees*Math.PI/180;
 const add=(a,b)=>a.map((n,i)=>n+b[i]),scale=(a,k)=>a.map(n=>n*k),dot=(a,b)=>a.reduce((sum,n,i)=>sum+n*b[i],0);

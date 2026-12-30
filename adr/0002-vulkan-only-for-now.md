@@ -6,7 +6,7 @@ Status: accepted, December 2026. Revisit after the Metal comparison (#23).
 The Mac is our first platform, but Vulkan runs there through a translation layer. Unreal, Unity and Godot use Apple's Metal on the Mac. Agents test on Linux, which has no Metal.
 
 ## Decision
-Vulkan everywhere. On the Mac, only through KosmicKrisp, which needs an Apple chip and macOS 26 or later. All Vulkan code stays in the renderer.
+Vulkan everywhere. On the Mac, only through KosmicKrisp, which needs an Apple chip and macOS 26 or later. All Vulkan code stays in the renderer, except the SDL calls in `app` that connect the window to Vulkan.
 
 ## Rejected
 - **Metal and Vulkan from the start.** Every graphics feature would be built and reviewed twice, behind a shared layer we'd have to guess at.

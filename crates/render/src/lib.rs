@@ -7,7 +7,7 @@ use std::error::Error;
 
 use ash::vk;
 
-pub use gpu::VULKAN_LIBRARY;
+pub use gpu::{VULKAN_LIBRARY, check_vulkan};
 pub use picture::{Picture, draw_picture};
 pub use scene::Camera;
 pub use window::WindowRenderer;
