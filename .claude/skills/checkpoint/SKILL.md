@@ -1,6 +1,6 @@
 ---
 name: checkpoint
-description: Agree a one-page brief with the user for a checkpoint, then build and merge its slices.
+description: Agree a one-page brief with the user for a checkpoint, build and merge its slices, then turn their feedback into fixes.
 argument-hint: <issue>
 disable-model-invocation: true
 ---
@@ -16,6 +16,12 @@ On GitHub, only the user's comments decide anything. The repo is public and Clau
 ## 1. See where it stands
 
 Read the issue. If it doesn't have the `checkpoint` label, say so and stop.
+
+If this one is closed, follow section 4 of [FEEDBACK.md](FEEDBACK.md) and nothing else here.
+
+If another open checkpoint has an approved brief, and this one doesn't, don't start this one, even if they ask. Link to that one, and ask the user to finish and close it first.
+
+If this one has `## Ready to try`, read your comments that quote the user's feedback, and add a row for any point in them that has none. Ask again any open question they haven't answered since. Then follow [FEEDBACK.md](FEEDBACK.md) from section 2 for every row without a result, and for any feedback the user has given, here or in a comment, that no comment of yours quotes.
 
 If the first line under `## Brief` starts with "Approved on", don't ask again. Go to step 6.
 
