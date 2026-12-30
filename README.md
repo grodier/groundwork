@@ -8,8 +8,20 @@ On a Mac with an Apple chip and macOS 26 or later, or on Ubuntu with an x86-64 p
 
 ```sh
 ./setup.sh
-cargo run -p groundwork -- open
-cargo run -p groundwork -- picture crates/groundwork/tests/boxes.json boxes.png
+cargo run --release -p groundwork -- open crates/groundwork/tests/boxes.json
+cargo run --release -p groundwork -- picture crates/groundwork/tests/boxes.json boxes.png
 ```
 
-`open` shows the sky in a window until you close it. `picture` draws a saved scene once, saves the picture and quits.
+`open` lets you fly around a saved scene in a window. `picture` draws the scene once, saves the picture and quits. Both start at the scene's first viewpoint, or at the one you name with `--from`.
+
+| Control | Does |
+|---|---|
+| Mouse | Looks around |
+| W A S D | Forward, left, back, right |
+| E, Q | Up, down |
+| Shift | 50 metres a second instead of 5 |
+| Escape | Frees the mouse |
+| Click | Takes the mouse back |
+| Cmd+Q, or the close button | Quits |
+
+The window opens with the mouse taken, so press Escape before you use the close button.

@@ -1,21 +1,50 @@
-use std::{f32::consts::FRAC_PI_3, io::Cursor, mem::offset_of};
+use std::{f32::consts::FRAC_PI_3, io::Cursor, mem::offset_of, rc::Rc};
 
 use ash::{util::read_spv, vk};
-use glam::{DVec3, Mat4, Quat, Vec3, Vec3Swizzles, camera::rh::proj, dcamera::rh::view};
+use glam::{DQuat, DVec2, DVec3, EulerRot, Mat4, Quat, Vec3, Vec3Swizzles, camera::rh::proj};
 use world::{Appearance, Entity};
 
 use crate::{
-    Result, SKY_LINEAR, WHOLE_IMAGE,
+    Result, WHOLE_IMAGE,
     gpu::{Buffer, Gpu, Image},
 };
 
+const SKY_LINEAR: [f32; 4] = [0.2423, 0.6172, 0.8308, 1.0];
 const DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
 const VERTICAL_FIELD_OF_VIEW: f32 = FRAC_PI_3;
 const NEAREST_METRES: f32 = 0.05;
 
 pub struct Camera {
     pub position: DVec3,
-    pub look_at: DVec3,
+    /// Radians left of -Z. Kept as an angle so that looking straight up or down still faces a way.
+    pub yaw: f64,
+    /// Radians above the horizon, from straight down at -π/2 to straight up at π/2.
+    pub pitch: f64,
+}
+
+impl Camera {
+    /// Straight up or down has no yaw of its own, so it gets 0, as if you'd tilted from -Z.
+    pub fn looking_at(position: DVec3, target: DVec3) -> Result<Self> {
+        let forward = (target - position)
+            .try_normalize()
+            .ok_or("The camera is at the very point it looks at, so it faces no direction.")?;
+        let straight_up_or_down = forward.xz() == DVec2::ZERO;
+        Ok(Self {
+            position,
+            yaw: if straight_up_or_down {
+                0.0
+            } else {
+                f64::atan2(-forward.x, -forward.z)
+            },
+            pitch: f64::atan2(forward.y, forward.xz().length()),
+        })
+    }
+
+    /// Turns the camera's own directions, where X is right, Y is up and -Z is ahead, into the
+    /// world's.
+    pub fn rotation(&self) -> DQuat {
+        DQuat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.0)
+    }
 }
 
 struct Corner {
@@ -30,28 +59,27 @@ struct DrawnEntity {
     srgb_color: [u8; 4],
 }
 
-pub struct SceneRenderer<'gpu> {
-    gpu: &'gpu Gpu,
+pub struct SceneRenderer {
+    gpu: Rc<Gpu>,
     layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
-    box_corners: Buffer<'gpu>,
-    box_indices: Buffer<'gpu>,
+    box_corners: Buffer,
+    box_indices: Buffer,
     box_index_count: u32,
 }
 
-pub struct PreparedFrame<'gpu> {
+pub struct PreparedFrame {
     clip_from_camera_relative: Mat4,
-    boxes: Buffer<'gpu>,
+    boxes: Buffer,
     box_count: u32,
-    depth: Image<'gpu>,
     extent: vk::Extent2D,
 }
 
-impl<'gpu> SceneRenderer<'gpu> {
-    pub fn new(gpu: &'gpu Gpu, color_format: vk::Format) -> Result<Self> {
+impl SceneRenderer {
+    pub fn new(gpu: &Rc<Gpu>, color_format: vk::Format) -> Result<Self> {
         let (corners, indices) = one_metre_box_standing_on_origin();
         let mut this = Self {
-            gpu,
+            gpu: gpu.clone(),
             layout: vk::PipelineLayout::null(),
             pipeline: vk::Pipeline::null(),
             box_corners: gpu.create_filled_buffer(&corners, vk::BufferUsageFlags::VERTEX_BUFFER)?,
@@ -188,12 +216,23 @@ impl<'gpu> SceneRenderer<'gpu> {
         Ok(pipeline.map_err(|(_, error)| error)?[0])
     }
 
+    pub fn create_depth_image(&self, extent: vk::Extent2D) -> Result<Image> {
+        self.gpu.create_image(
+            extent,
+            DEPTH_FORMAT,
+            vk::ImageAspectFlags::DEPTH,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+        )
+    }
+
+    /// Reuses the memory of a frame the graphics chip has finished with.
     pub fn prepare(
         &self,
+        finished: Option<PreparedFrame>,
         entities: &[Entity],
         camera: &Camera,
         extent: vk::Extent2D,
-    ) -> Result<PreparedFrame<'gpu>> {
+    ) -> Result<PreparedFrame> {
         let boxes: Vec<DrawnEntity> = entities
             .iter()
             .filter_map(|entity| match entity.appearance {
@@ -212,39 +251,52 @@ impl<'gpu> SceneRenderer<'gpu> {
                 Appearance::Model { .. } => None,
             })
             .collect();
-        Ok(PreparedFrame {
-            clip_from_camera_relative: clip_from_camera_relative(camera, extent)?,
-            boxes: self
+        let buffer = match finished {
+            Some(mut frame) if size_of_val(&boxes[..]) <= frame.boxes.byte_count => {
+                frame.boxes.write(&boxes);
+                frame.boxes
+            }
+            _ => self
                 .gpu
                 .create_filled_buffer(&boxes, vk::BufferUsageFlags::VERTEX_BUFFER)?,
+        };
+        Ok(PreparedFrame {
+            clip_from_camera_relative: clip_from_camera_relative(camera, extent),
+            boxes: buffer,
             box_count: boxes.len() as u32,
-            depth: self.gpu.create_image(
-                extent,
-                DEPTH_FORMAT,
-                vk::ImageAspectFlags::DEPTH,
-                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-            )?,
             extent,
         })
     }
 
-    pub fn draw(&self, commands: vk::CommandBuffer, frame: &PreparedFrame, color: &Image) {
+    /// Leaves the colour image in `ATTACHMENT_OPTIMAL`. Frames can share `depth`, as each waits for
+    /// the one before it.
+    pub fn draw(
+        &self,
+        commands: vk::CommandBuffer,
+        frame: &PreparedFrame,
+        color: vk::Image,
+        color_view: vk::ImageView,
+        depth: &Image,
+    ) {
         let device = &self.gpu.device;
         let depth_stages = vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
             | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS;
         let ready_to_draw = [
             vk::ImageMemoryBarrier2::default()
-                .image(color.handle)
+                .image(color)
                 .subresource_range(WHOLE_IMAGE)
+                .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
                 .dst_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
                 .dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
                 .new_layout(vk::ImageLayout::ATTACHMENT_OPTIMAL),
             vk::ImageMemoryBarrier2::default()
-                .image(frame.depth.handle)
+                .image(depth.handle)
                 .subresource_range(vk::ImageSubresourceRange {
                     aspect_mask: vk::ImageAspectFlags::DEPTH,
                     ..WHOLE_IMAGE
                 })
+                .src_stage_mask(depth_stages)
+                .src_access_mask(vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE)
                 .dst_stage_mask(depth_stages)
                 .dst_access_mask(
                     vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ
@@ -275,14 +327,14 @@ impl<'gpu> SceneRenderer<'gpu> {
                     .render_area(frame.extent.into())
                     .layer_count(1)
                     .color_attachments(&[vk::RenderingAttachmentInfo::default()
-                        .image_view(color.view)
+                        .image_view(color_view)
                         .image_layout(vk::ImageLayout::ATTACHMENT_OPTIMAL)
                         .load_op(vk::AttachmentLoadOp::CLEAR)
                         .store_op(vk::AttachmentStoreOp::STORE)
                         .clear_value(sky)])
                     .depth_attachment(
                         &vk::RenderingAttachmentInfo::default()
-                            .image_view(frame.depth.view)
+                            .image_view(depth.view)
                             .image_layout(vk::ImageLayout::ATTACHMENT_OPTIMAL)
                             .load_op(vk::AttachmentLoadOp::CLEAR)
                             .store_op(vk::AttachmentStoreOp::DONT_CARE)
@@ -328,7 +380,7 @@ impl<'gpu> SceneRenderer<'gpu> {
     }
 }
 
-impl Drop for SceneRenderer<'_> {
+impl Drop for SceneRenderer {
     fn drop(&mut self) {
         unsafe {
             self.gpu.device.destroy_pipeline(self.pipeline, None);
@@ -337,23 +389,10 @@ impl Drop for SceneRenderer<'_> {
     }
 }
 
-fn clip_from_camera_relative(camera: &Camera, extent: vk::Extent2D) -> Result<Mat4> {
-    let forward = (camera.look_at - camera.position)
-        .try_normalize()
-        .ok_or("The camera is at the very point it looks at, so it faces no direction.")?;
-    let straight_up_or_down = forward.y.abs() == 1.0;
-    let up = if straight_up_or_down {
-        DVec3::Z * forward.y
-    } else {
-        DVec3::Y
-    };
-    let rotation = view::look_to_quat(forward, up).as_quat();
+fn clip_from_camera_relative(camera: &Camera, extent: vk::Extent2D) -> Mat4 {
     let aspect_ratio = extent.width as f32 / extent.height as f32;
-    Ok(proj::vulkan::perspective_infinite_reverse(
-        VERTICAL_FIELD_OF_VIEW,
-        aspect_ratio,
-        NEAREST_METRES,
-    ) * Mat4::from_quat(rotation))
+    proj::vulkan::perspective_infinite_reverse(VERTICAL_FIELD_OF_VIEW, aspect_ratio, NEAREST_METRES)
+        * Mat4::from_quat(camera.rotation().inverse().as_quat())
 }
 
 fn one_metre_box_standing_on_origin() -> (Vec<Corner>, Vec<u32>) {

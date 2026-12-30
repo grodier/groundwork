@@ -3,10 +3,17 @@
 use std::{
     fs,
     io::{BufRead, BufReader},
+    path::Path,
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
+
+use glam::{DVec3, dvec3};
+use render::{Camera, draw_picture};
+
+const BOXES: &str = "tests/boxes.json";
+const SKY: [u8; 3] = [135, 206, 235];
 
 struct Desktop {
     display: String,
@@ -46,41 +53,123 @@ impl Desktop {
         command
     }
 
-    fn run(&self, command: &str) {
-        let (program, arguments) = command.split_once(' ').unwrap();
-        let output = self
-            .command(program)
-            .args(arguments.split(' '))
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{command}: {output:?}");
+    fn open_boxes(&self, viewpoint: &str) -> Child {
+        self.command(env!("CARGO_BIN_EXE_groundwork"))
+            .args(["open", BOXES, "--from", viewpoint])
+            .spawn()
+            .unwrap()
     }
 
     #[track_caller]
-    fn wait_for_sky(&self, pixels: usize) {
+    fn close(&self, app: Child) -> String {
+        let closed = self.command("wmctrl").args(["-c", "Groundwork"]).status();
+        assert!(closed.unwrap().success());
+        let output = app.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn xdotool(&self, arguments: &str) -> String {
+        let output = self
+            .command("xdotool")
+            .args(arguments.split(' '))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{arguments}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn screen(&self) -> Screen {
+        let xwd_dump = fs::read(&self.framebuffer).unwrap();
+        let field = |index: usize| {
+            u32::from_be_bytes(xwd_dump[index * 4..][..4].try_into().unwrap()) as usize
+        };
+        let (header_bytes, width, colours) = (field(0), field(4), field(19));
+        let pixels = xwd_dump[header_bytes + colours * 12..]
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&[blue, green, red, _]| [red, green, blue])
+            .collect();
+        Screen { width, pixels }
+    }
+
+    #[track_caller]
+    fn wait_for_picture(&self, camera: &Camera, width: u32, height: u32) -> (usize, usize) {
+        let entities = world::read_scene(Path::new(BOXES)).unwrap().entities;
+        let picture = draw_picture(&entities, camera, width, height).unwrap();
+        let rgba_pixels = picture.rgba_pixels.as_chunks().0;
+        let pixels: Vec<[u8; 3]> = rgba_pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
+        let mut corner = None;
+        self.wait_until("the picture", |screen| {
+            corner = screen.find(&pixels, width as usize);
+            corner.is_some()
+        });
+        corner.unwrap()
+    }
+
+    #[track_caller]
+    fn wait_until(&self, wanted: &str, mut is_met: impl FnMut(&Screen) -> bool) {
         let start = Instant::now();
-        while self.sky_pixels() != pixels {
+        while !is_met(&self.screen()) {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
-                "{} sky pixels on screen, not {pixels}",
-                self.sky_pixels()
+                "Never saw {wanted}. The last screen is {}",
+                self.framebuffer
             );
             thread::sleep(Duration::from_millis(20));
         }
     }
 
-    fn sky_pixels(&self) -> usize {
-        let xwd_dump = fs::read(&self.framebuffer).unwrap();
-        let field = |index: usize| {
-            u32::from_be_bytes(xwd_dump[index * 4..][..4].try_into().unwrap()) as usize
-        };
-        let (header_bytes, colours) = (field(0), field(19));
-        xwd_dump[header_bytes + colours * 12..]
-            .as_chunks()
-            .0
-            .iter()
-            .filter(|&&[blue, green, red, _]| [red, green, blue] == [135, 206, 235])
-            .count()
+    #[track_caller]
+    fn wait_until_still(&self) -> Screen {
+        let mut last = self.screen();
+        self.wait_until("the view stop", |_| {
+            thread::sleep(Duration::from_millis(300));
+            let screen = self.screen();
+            let is_still = screen == last;
+            last = screen;
+            is_still
+        });
+        last
+    }
+}
+
+#[derive(PartialEq)]
+struct Screen {
+    width: usize,
+    pixels: Vec<[u8; 3]>,
+}
+
+impl Screen {
+    fn is_sky(&self, (x, y): (usize, usize)) -> bool {
+        self.pixels[y * self.width + x] == SKY
+    }
+
+    fn part(&self, (left, top): (usize, usize), width: usize, height: usize) -> Vec<[u8; 3]> {
+        self.pixels
+            .chunks(self.width)
+            .skip(top)
+            .take(height)
+            .flat_map(|row| &row[left..left + width])
+            .copied()
+            .collect()
+    }
+
+    fn find(&self, picture: &[[u8; 3]], width: usize) -> Option<(usize, usize)> {
+        let last_corner = self
+            .pixels
+            .len()
+            .checked_sub(picture.len() / width * self.width)?;
+        (0..=last_corner)
+            .find(|corner| {
+                corner % self.width + width <= self.width
+                    && picture
+                        .chunks(width)
+                        .zip(self.pixels[*corner..].chunks(self.width))
+                        .all(|(wanted, row)| row.starts_with(wanted))
+            })
+            .map(|corner| (corner % self.width, corner / self.width))
     }
 }
 
@@ -102,35 +191,157 @@ impl Drop for Desktop {
 }
 
 #[test]
-fn a_window_shows_the_sky_until_it_is_closed() {
-    let desktop = Desktop::start("sky");
-    let app = desktop
-        .command(env!("CARGO_BIN_EXE_groundwork"))
-        .arg("open")
-        .spawn()
-        .unwrap();
+fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
+    let desktop = Desktop::start("picture");
+    let app = desktop.open_boxes("front");
 
-    desktop.wait_for_sky(1280 * 720);
+    let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
+    desktop.wait_for_picture(&front, 1280, 720);
     for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
-        desktop.run(&format!(
-            "xdotool search --name ^Groundwork$ windowsize {width} {height}"
+        desktop.xdotool(&format!(
+            "search --name ^Groundwork$ windowsize {width} {height}"
         ));
-        desktop.wait_for_sky(width * height);
+        desktop.wait_for_picture(&front, width, height);
     }
-    desktop.run("xdotool search --name ^Groundwork$ windowminimize");
-    desktop.wait_for_sky(0);
-    desktop.run("xdotool search --name ^Groundwork$ windowactivate");
-    desktop.wait_for_sky(800 * 600);
-    desktop.run("wmctrl -c Groundwork");
-    desktop.wait_for_sky(0);
-
-    let output = app.wait_with_output().unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let text = String::from_utf8(output.stdout).unwrap();
+    desktop.xdotool("search --name ^Groundwork$ windowminimize");
+    desktop.wait_until("an empty desktop", |screen| !screen.pixels.contains(&SKY));
+    desktop.xdotool("search --name ^Groundwork$ windowactivate");
+    desktop.wait_for_picture(&front, 800, 600);
+    let text = desktop.close(app);
     assert!(
         text.starts_with("Opened a window of 1280x720 pixels with "),
         "{text}"
     );
+}
+
+/// The mouse turns you 0.1 degrees a step, so 900 steps are a quarter turn.
+#[test]
+fn the_mouse_and_keys_fly_you_around() {
+    let desktop = Desktop::start("flying");
+    let app = desktop.open_boxes("above");
+    let position = dvec3(0.0, 16.0, 0.0);
+    let straight_down = Camera::looking_at(position, DVec3::ZERO).unwrap();
+    let (left, top) = desktop.wait_for_picture(&straight_down, 1280, 720);
+
+    // Early movements can be lost while the window opens, so look up until it shows, then back down
+    // to where looking stops.
+    let start = desktop.screen();
+    desktop.wait_until("the view turn", |screen| {
+        desktop.xdotool("mousemove_relative -- 0 -100");
+        *screen != start
+    });
+    desktop.xdotool("mousemove_relative 0 2000");
+    desktop.wait_for_picture(&straight_down, 1280, 720);
+
+    let look_from_here = |direction| Camera::looking_at(position, position + direction).unwrap();
+    desktop.xdotool("mousemove_relative 900 0");
+    desktop.xdotool("mousemove_relative -- 0 -300");
+    let camera = look_from_here(dvec3(1.0, -f64::sqrt(3.0), 0.0));
+    desktop.wait_for_picture(&camera, 1280, 720);
+
+    desktop.xdotool("mousemove_relative -- -900 -3000");
+    desktop.xdotool("mousemove_relative 0 1200");
+    let camera = look_from_here(dvec3(0.0, -1.0, -f64::sqrt(3.0)));
+    desktop.wait_for_picture(&camera, 1280, 720);
+
+    // The ground reaches 15 metres each way. Flying forward or back leaves the middle of the view on
+    // the same spot. Climbing or backing away puts sky in both bottom corners, and flying sideways
+    // puts it in one.
+    let middle = (left + 640, top + 360);
+    let bottom = (left + 640, top + 719);
+    let corners = [(left, top + 719), (left + 1279, top + 719)];
+    let press_until = |key: &str, wanted: &str, is_met: &dyn Fn(&Screen) -> bool| {
+        desktop.xdotool(&format!("keydown {key}"));
+        desktop.wait_until(wanted, is_met);
+        desktop.xdotool(&format!("keyup {key}"));
+    };
+    let sees = |ahead_is_sky, corners_are_sky: [bool; 2]| {
+        move |screen: &Screen| {
+            screen.is_sky(middle) == ahead_is_sky
+                && corners.map(|corner| screen.is_sky(corner)) == corners_are_sky
+        }
+    };
+    press_until("q", "ground ahead", &sees(false, [false, false]));
+    press_until(
+        "e",
+        "sky ahead and in the corners",
+        &sees(true, [true, true]),
+    );
+    press_until("q", "ground ahead again", &sees(false, [false, false]));
+    press_until("s", "sky in the corners", &sees(false, [true, true]));
+    press_until("w", "ground everywhere", &sees(false, [false, false]));
+    press_until("d", "sky on the right", &sees(false, [false, true]));
+    press_until("a", "sky on the left", &sees(false, [true, false]));
+
+    let start = Instant::now();
+    desktop.xdotool("keydown shift");
+    press_until("e", "sky below", &|screen| screen.is_sky(bottom));
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "Shift took {:?} to climb 17 metres",
+        start.elapsed()
+    );
+    desktop.close(app);
+}
+
+#[test]
+fn freeing_the_mouse_keeps_you_still_until_you_click() {
+    let desktop = Desktop::start("free_mouse");
+    let app = desktop.open_boxes("front");
+    let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
+    desktop.wait_for_picture(&front, 1280, 720);
+    let active_window = || desktop.xdotool("getactivewindow").trim().to_owned();
+    let window = active_window();
+    desktop.xdotool(&format!(
+        "windowsize --sync {window} 640 360 windowmove --sync {window} 0 0"
+    ));
+    let (left, top) = desktop.wait_for_picture(&front, 640, 360);
+    let view = |screen: &Screen| screen.part((left, top), 640, 360);
+    let click = || {
+        let (x, y) = (left + 100, top + 100);
+        desktop.wait_until("the mouse move freely", |_| {
+            desktop.xdotool(&format!("mousemove {x} {y}"));
+            let place = desktop.xdotool("getmouselocation");
+            place.starts_with(&format!("x:{x} y:{y} "))
+        });
+        desktop.xdotool("click 1");
+    };
+
+    let mut other_app = desktop.open_boxes("above");
+    desktop.wait_until("another window", |_| active_window() != window);
+    let other_window = active_window();
+    desktop.xdotool(&format!("windowmove --sync {other_window} 700 400"));
+    desktop.xdotool("key Escape");
+    click();
+
+    for free_the_mouse in [
+        "key Escape",
+        &format!("windowactivate --sync {other_window}"),
+        &format!("windowactivate --sync {other_window} windowactivate --sync {window}"),
+    ] {
+        let start = view(&desktop.screen());
+        desktop.xdotool("keydown w");
+        desktop.wait_until("the view move", |screen| view(screen) != start);
+        desktop.xdotool(free_the_mouse);
+        let freed = view(&desktop.wait_until_still());
+        desktop.xdotool("mousemove_relative 50 0 mousemove_relative 50 0");
+        let moved = view(&desktop.wait_until_still());
+        assert!(
+            moved == freed,
+            "the mouse turned the view after {free_the_mouse}"
+        );
+        desktop.xdotool("keyup w");
+
+        click();
+        desktop.xdotool("mousemove_relative 300 0");
+        let clicked = view(&desktop.wait_until_still());
+        assert!(clicked == freed, "the view jumped after {free_the_mouse}");
+        desktop.xdotool("mousemove_relative 50 0");
+        desktop.wait_until("the view turn", |screen| view(screen) != freed);
+    }
+    other_app.kill().unwrap();
+    other_app.wait().unwrap();
+    desktop.close(app);
 }
 
 #[test]
@@ -154,12 +365,16 @@ fn open_says_which_part_of_vulkan_is_missing() {
     ] {
         let output = desktop
             .command(env!("CARGO_BIN_EXE_groundwork"))
-            .arg("open")
+            .args(["open", "tests/sample.json"])
             .env(variable, path)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(1));
         let text = String::from_utf8(output.stderr).unwrap();
-        assert!(text.starts_with(problem), "{variable}={path}: {text}");
+        let skipped = "Skipped hut: models like models/hut.glb can't be drawn yet\n";
+        assert!(
+            text.starts_with(&format!("{skipped}{problem}")),
+            "{variable}={path}: {text}"
+        );
     }
 }

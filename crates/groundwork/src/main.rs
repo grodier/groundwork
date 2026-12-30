@@ -14,18 +14,27 @@ use world::{Appearance, Entity, Viewpoint};
 const HELP: &str = "\
 Usage: groundwork [OPTION]
        groundwork list <scene.json>
-       groundwork open
+       groundwork open <scene.json> [--from <viewpoint>]
        groundwork picture <scene.json> <file.png> [--from <viewpoint>]
                           [--position <x,y,z> --look-at <x,y,z>]
                           [--size <width>x<height>]
 
 Commands:
   list           Print the ID, name, shape or model, and position of each entity
-  open           Open a window that shows the sky
+  open           Fly around a scene in a window
   picture        Draw a scene and save it, without opening a window
 
+In the window:
+  Mouse          Look around
+  W A S D        Fly forward, left, back, right
+  E, Q           Fly up, down
+  Shift          Fly at 50 metres a second instead of 5
+  Escape         Free the mouse, which is taken as the window opens
+  Click          Take the mouse back
+  Cmd+Q          Quit, as the close button does once the mouse is free
+
 Options:
-  --from         Name of the viewpoint to draw from [default: the scene's first]
+  --from         Viewpoint to start or draw from [default: the scene's first]
   --position     Where to draw from instead of a viewpoint, in metres
   --look-at      The point to look at from --position
   --size         Size of the picture in pixels [default: 1280x720]
@@ -61,8 +70,11 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         ["-V" | "--version", ..] => println!("groundwork {}", env!("CARGO_PKG_VERSION")),
         ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
         ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
-        ["open"] => app::run().map_err(Problem::Failed)?,
-        ["open", ..] => return Err(Problem::Usage("`open` takes nothing after it".into())),
+        ["open", scene, options @ ..] if !scene.starts_with('-') => {
+            let viewpoint_name = parse_open_options(options).map_err(Problem::Usage)?;
+            open(scene, viewpoint_name).map_err(Problem::Failed)?;
+        }
+        ["open", ..] => return Err(Problem::Usage("`open` takes a scene file".into())),
         ["picture", scene, file, options @ ..]
             if !scene.starts_with('-') && file.ends_with(".png") =>
         {
@@ -115,9 +127,30 @@ fn shape_or_model(entity: &Entity) -> &str {
     }
 }
 
+fn parse_open_options<'a>(options: &[&'a str]) -> Result<Option<&'a str>, String> {
+    let mut viewpoint_name = None;
+    let mut options = options.iter();
+    while let Some(&option) = options.next() {
+        match option {
+            "--from" => viewpoint_name = Some(*options.next().ok_or("--from needs a value")?),
+            _ => return Err(format!("Unknown argument: {option}")),
+        }
+    }
+    Ok(viewpoint_name)
+}
+
+fn open(scene_file: &str, viewpoint_name: Option<&str>) -> Result<(), Box<dyn Error>> {
+    let scene = world::read_scene(Path::new(scene_file))?;
+    let advice = "Add one to the file";
+    let viewpoint = find_viewpoint(&scene.viewpoints, viewpoint_name, advice)?;
+    let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at)?;
+    warn_about_models(&scene.entities);
+    app::run(&scene.entities, camera)
+}
+
 struct PictureOptions<'a> {
     viewpoint_name: Option<&'a str>,
-    camera: Option<Camera>,
+    position_and_look_at: Option<(DVec3, DVec3)>,
     size: (u32, u32),
 }
 
@@ -135,14 +168,14 @@ fn parse_picture_options<'a>(options: &[&'a str]) -> Result<PictureOptions<'a>, 
             _ => return Err(format!("Unknown argument: {option}")),
         }
     }
-    let camera = match (viewpoint_name, position, look_at) {
+    let position_and_look_at = match (viewpoint_name, position, look_at) {
         (_, None, None) => None,
-        (None, Some(position), Some(look_at)) => Some(Camera { position, look_at }),
+        (None, Some(position), Some(look_at)) => Some((position, look_at)),
         _ => return Err("Give either --from, or both --position and --look-at".into()),
     };
     Ok(PictureOptions {
         viewpoint_name,
-        camera,
+        position_and_look_at,
         size,
     })
 }
@@ -168,24 +201,16 @@ fn parse_size(size: &str) -> Result<(u32, u32), String> {
 
 fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), Box<dyn Error>> {
     let scene = world::read_scene(Path::new(scene_file))?;
-    let camera = match options.camera {
-        Some(camera) => camera,
+    let (position, look_at) = match options.position_and_look_at {
+        Some(given) => given,
         None => {
-            let viewpoint = find_viewpoint(&scene.viewpoints, options.viewpoint_name)?;
-            Camera {
-                position: viewpoint.position,
-                look_at: viewpoint.look_at,
-            }
+            let advice = "Give --position and --look-at instead";
+            let viewpoint = find_viewpoint(&scene.viewpoints, options.viewpoint_name, advice)?;
+            (viewpoint.position, viewpoint.look_at)
         }
     };
-    for entity in &scene.entities {
-        if let Appearance::Model { path } = &entity.appearance {
-            eprintln!(
-                "Skipped {}: models like {path} can't be drawn yet",
-                entity.name
-            );
-        }
-    }
+    let camera = Camera::looking_at(position, look_at)?;
+    warn_about_models(&scene.entities);
     let (width, height) = options.size;
     let picture = render::draw_picture(&scene.entities, &camera, width, height)?;
     tools::save_png(Path::new(file), width, height, &picture.rgba_pixels)?;
@@ -193,12 +218,24 @@ fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), 
     Ok(())
 }
 
+fn warn_about_models(entities: &[Entity]) {
+    for entity in entities {
+        if let Appearance::Model { path } = &entity.appearance {
+            eprintln!(
+                "Skipped {}: models like {path} can't be drawn yet",
+                entity.name
+            );
+        }
+    }
+}
+
 fn find_viewpoint<'a>(
     viewpoints: &'a [Viewpoint],
     name: Option<&str>,
+    advice_without_any: &str,
 ) -> Result<&'a Viewpoint, String> {
     let Some(first) = viewpoints.first() else {
-        return Err("The scene has no viewpoints. Give --position and --look-at instead".into());
+        return Err(format!("The scene has no viewpoints. {advice_without_any}"));
     };
     let Some(name) = name else {
         return Ok(first);

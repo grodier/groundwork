@@ -2,6 +2,7 @@ use std::{
     ffi::{CString, c_void},
     mem, ptr,
     rc::Rc,
+    slice,
     sync::Mutex,
 };
 
@@ -150,7 +151,7 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn new(vulkan: Rc<Vulkan>, surface: Option<&Surface>) -> Result<Self> {
+    pub fn new(vulkan: Rc<Vulkan>, surface: Option<&Surface>) -> Result<Rc<Self>> {
         let mut extensions = vec![];
         if surface.is_some() {
             extensions.push(khr::swapchain::NAME.as_ptr());
@@ -191,7 +192,7 @@ impl Gpu {
                     .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),
                 None,
             )?;
-            Ok(gpu)
+            Ok(Rc::new(gpu))
         }
     }
 }
@@ -274,15 +275,15 @@ impl Gpu {
     }
 
     pub fn create_image(
-        &self,
+        self: &Rc<Self>,
         extent: vk::Extent2D,
         format: vk::Format,
         aspect: vk::ImageAspectFlags,
         usage: vk::ImageUsageFlags,
-    ) -> Result<Image<'_>> {
+    ) -> Result<Image> {
         unsafe {
             let mut image = Image {
-                gpu: self,
+                gpu: self.clone(),
                 handle: self.device.create_image(
                     &vk::ImageCreateInfo::default()
                         .image_type(vk::ImageType::TYPE_2D)
@@ -303,9 +304,21 @@ impl Gpu {
             )?;
             self.device
                 .bind_image_memory(image.handle, image.memory, 0)?;
-            image.view = self.device.create_image_view(
+            image.view = self.create_view(image.handle, format, aspect)?;
+            Ok(image)
+        }
+    }
+
+    pub fn create_view(
+        &self,
+        image: vk::Image,
+        format: vk::Format,
+        aspect: vk::ImageAspectFlags,
+    ) -> Result<vk::ImageView> {
+        Ok(unsafe {
+            self.device.create_image_view(
                 &vk::ImageViewCreateInfo::default()
-                    .image(image.handle)
+                    .image(image)
                     .view_type(vk::ImageViewType::TYPE_2D)
                     .format(format)
                     .subresource_range(vk::ImageSubresourceRange {
@@ -313,26 +326,27 @@ impl Gpu {
                         ..WHOLE_IMAGE
                     }),
                 None,
-            )?;
-            Ok(image)
-        }
+            )?
+        })
     }
 
     pub fn create_buffer(
-        &self,
-        byte_count: u64,
+        self: &Rc<Self>,
+        byte_count: usize,
         usage: vk::BufferUsageFlags,
-    ) -> Result<Buffer<'_>> {
+    ) -> Result<Buffer> {
         unsafe {
             let mut buffer = Buffer {
-                gpu: self,
+                gpu: self.clone(),
                 handle: self.device.create_buffer(
                     &vk::BufferCreateInfo::default()
-                        .size(byte_count)
+                        .size(byte_count as u64)
                         .usage(usage),
                     None,
                 )?,
                 memory: vk::DeviceMemory::null(),
+                mapped: ptr::null_mut(),
+                byte_count,
             };
             buffer.memory = self.allocate(
                 self.device.get_buffer_memory_requirements(buffer.handle),
@@ -340,27 +354,25 @@ impl Gpu {
             )?;
             self.device
                 .bind_buffer_memory(buffer.handle, buffer.memory, 0)?;
+            buffer.mapped = self.device.map_memory(
+                buffer.memory,
+                0,
+                vk::WHOLE_SIZE,
+                vk::MemoryMapFlags::empty(),
+            )?;
             Ok(buffer)
         }
     }
 
     pub fn create_filled_buffer<T>(
-        &self,
+        self: &Rc<Self>,
         items: &[T],
         usage: vk::BufferUsageFlags,
-    ) -> Result<Buffer<'_>> {
+    ) -> Result<Buffer> {
         const SMALLEST_VULKAN_BUFFER_BYTES: usize = 1;
-        let byte_count = size_of_val(items).max(SMALLEST_VULKAN_BUFFER_BYTES) as u64;
-        let buffer = self.create_buffer(byte_count, usage)?;
-        unsafe {
-            let mapped = self.device.map_memory(
-                buffer.memory,
-                0,
-                byte_count,
-                vk::MemoryMapFlags::empty(),
-            )?;
-            ptr::copy_nonoverlapping(items.as_ptr(), mapped.cast(), items.len());
-        }
+        let byte_count = size_of_val(items).max(SMALLEST_VULKAN_BUFFER_BYTES);
+        let mut buffer = self.create_buffer(byte_count, usage)?;
+        buffer.write(items);
         Ok(buffer)
     }
 
@@ -427,14 +439,14 @@ impl Gpu {
     }
 }
 
-pub struct Image<'gpu> {
-    gpu: &'gpu Gpu,
+pub struct Image {
+    gpu: Rc<Gpu>,
     pub handle: vk::Image,
     memory: vk::DeviceMemory,
     pub view: vk::ImageView,
 }
 
-impl Drop for Image<'_> {
+impl Drop for Image {
     fn drop(&mut self) {
         unsafe {
             self.gpu.device.destroy_image_view(self.view, None);
@@ -444,13 +456,28 @@ impl Drop for Image<'_> {
     }
 }
 
-pub struct Buffer<'gpu> {
-    gpu: &'gpu Gpu,
+pub struct Buffer {
+    gpu: Rc<Gpu>,
     pub handle: vk::Buffer,
-    pub memory: vk::DeviceMemory,
+    memory: vk::DeviceMemory,
+    mapped: *mut c_void,
+    pub byte_count: usize,
 }
 
-impl Drop for Buffer<'_> {
+impl Buffer {
+    /// The graphics chip must have finished with the buffer.
+    pub fn write<T>(&mut self, items: &[T]) {
+        assert!(size_of_val(items) <= self.byte_count);
+        unsafe { ptr::copy_nonoverlapping(items.as_ptr(), self.mapped.cast(), items.len()) };
+    }
+
+    /// The graphics chip must have finished with the buffer.
+    pub fn read(&self) -> Vec<u8> {
+        unsafe { slice::from_raw_parts(self.mapped.cast(), self.byte_count) }.to_vec()
+    }
+}
+
+impl Drop for Buffer {
     fn drop(&mut self) {
         unsafe {
             self.gpu.device.destroy_buffer(self.handle, None);
@@ -463,7 +490,7 @@ impl Drop for Buffer<'_> {
 mod tests {
     use super::*;
 
-    fn error_after(work: impl FnOnce(&Gpu) -> Result<()>) -> String {
+    fn error_after(work: impl FnOnce(&Rc<Gpu>) -> Result<()>) -> String {
         let messages = ValidationMessages::default();
         let result = Vulkan::new(&messages, &[])
             .and_then(|vulkan| Gpu::new(vulkan, None))
@@ -471,7 +498,7 @@ mod tests {
         messages.check(result).unwrap_err().to_string()
     }
 
-    fn create_pixel(gpu: &Gpu) -> Result<Image<'_>> {
+    fn create_pixel(gpu: &Rc<Gpu>) -> Result<Image> {
         gpu.create_image(
             vk::Extent2D::default().width(1).height(1),
             vk::Format::R8G8B8A8_SRGB,

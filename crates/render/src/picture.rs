@@ -1,4 +1,4 @@
-use std::slice;
+use std::rc::Rc;
 
 use ash::vk;
 use world::Entity;
@@ -35,7 +35,7 @@ pub fn draw_picture(
 }
 
 fn draw_pixels(
-    gpu: &Gpu,
+    gpu: &Rc<Gpu>,
     entities: &[Entity],
     camera: &Camera,
     extent: vk::Extent2D,
@@ -59,12 +59,13 @@ fn draw_pixels(
         vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
     )?;
     let renderer = SceneRenderer::new(gpu, format)?;
-    let frame = renderer.prepare(entities, camera, extent)?;
-    let byte_count = u64::from(width) * u64::from(height) * 4;
+    let depth = renderer.create_depth_image(extent)?;
+    let frame = renderer.prepare(None, entities, camera, extent)?;
+    let byte_count = width as usize * height as usize * 4;
     let buffer = gpu.create_buffer(byte_count, vk::BufferUsageFlags::TRANSFER_DST)?;
 
     gpu.run_commands(|commands| unsafe {
-        renderer.draw(commands, &frame, &image);
+        renderer.draw(commands, &frame, image.handle, image.view, &depth);
 
         let ready_to_copy = [vk::ImageMemoryBarrier2::default()
             .image(image.handle)
@@ -104,9 +105,5 @@ fn draw_pixels(
         );
     })?;
 
-    unsafe {
-        let mapped =
-            device.map_memory(buffer.memory, 0, byte_count, vk::MemoryMapFlags::empty())?;
-        Ok(slice::from_raw_parts(mapped.cast::<u8>(), byte_count as usize).to_vec())
-    }
+    Ok(buffer.read())
 }

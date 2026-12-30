@@ -14,7 +14,6 @@ pub use window::WindowRenderer;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const SKY_LINEAR: [f32; 4] = [0.2423, 0.6172, 0.8308, 1.0];
 const WHOLE_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     base_mip_level: 0,
