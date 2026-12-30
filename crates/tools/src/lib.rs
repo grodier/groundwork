@@ -1,4 +1,10 @@
+mod frame_times;
+mod text_panel;
+
 use std::{error::Error, fs, path::Path};
+
+pub use frame_times::FrameTimes;
+pub use text_panel::{LaidOutText, TextPanel};
 
 pub fn save_png(
     path: &Path,
