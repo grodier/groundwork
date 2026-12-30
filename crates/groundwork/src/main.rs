@@ -90,22 +90,22 @@ fn list(file: &str) -> Result<(), Box<dyn Error>> {
         appearance_width = appearance_width.max(shape_or_model(entity).chars().count());
     }
     let mut stdout = io::stdout().lock();
-    let printed = entities.iter().try_for_each(|entity| {
-        writeln!(
+    for entity in &entities {
+        let printed = writeln!(
             stdout,
             "{}  {:name_width$}  {:appearance_width$}  {}",
             entity.id,
             entity.name,
             shape_or_model(entity),
             entity.position
-        )
-    });
-    match printed {
-        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
-            Err(format!("Couldn't print the list: {error}").into())
+        );
+        match printed {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::BrokenPipe => break,
+            Err(error) => return Err(format!("Couldn't print the list: {error}").into()),
         }
-        _ => Ok(()),
     }
+    Ok(())
 }
 
 fn shape_or_model(entity: &Entity) -> &str {

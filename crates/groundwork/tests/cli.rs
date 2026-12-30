@@ -1,7 +1,6 @@
 use std::{
-    fs,
-    io::{BufRead, BufReader},
-    process::{Command, Output, Stdio},
+    fs, io,
+    process::{Command, Output},
 };
 
 fn groundwork(arguments: &[&str]) -> Output {
@@ -62,38 +61,13 @@ p7d2n5r8y1b6h3fj  hut     models/hut.glb  [12, 0, -4]
 
 #[test]
 fn list_stops_quietly_when_its_reader_closes_early() {
-    let entities: Vec<String> = (0..20_000)
-        .map(|number| {
-            format!(
-                r##"{{ "id": "{number:016}", "name": "crate", "shape": "box",
-                    "position": [0, 0, 0], "size": [1, 1, 1], "color": "#5a8f4e" }}"##
-            )
-        })
-        .collect();
-    let scene = format!("{}/large.json", env!("CARGO_TARGET_TMPDIR"));
-    fs::write(
-        &scene,
-        format!(
-            r#"{{ "format": 1, "entities": [{}], "viewpoints": [] }}"#,
-            entities.join(",")
-        ),
-    )
-    .unwrap();
-
-    let mut list = Command::new(env!("CARGO_BIN_EXE_groundwork"))
-        .args(["list", &scene])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    // The list is far longer than a pipe holds, so `list` can't finish before the reader closes.
-    let mut reader = BufReader::new(list.stdout.take().unwrap());
-    let mut first_line = String::new();
-    reader.read_line(&mut first_line).unwrap();
+    let (reader, writer) = io::pipe().unwrap();
     drop(reader);
-
-    let output = list.wait_with_output().unwrap();
-    assert_eq!(first_line, "0000000000000000  crate  box  [0, 0, 0]\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["list", "tests/sample.json"])
+        .stdout(writer)
+        .output()
+        .unwrap();
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert!(output.status.success(), "{}", output.status);
 }
