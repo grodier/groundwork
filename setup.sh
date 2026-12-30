@@ -7,7 +7,7 @@ if [ "$(uname)" = Darwin ]; then
     lib/libvulkan.dylib \
     share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json \
     share/vulkan/icd.d/libkosmickrisp_icd.json; do
-    # GitHub's Macs lack the Metal 4 that KosmicKrisp needs, so the check there does without Vulkan.
+    # The Mac check on GitHub runs without Vulkan; check.yml says why.
     if [ -z "${GITHUB_ACTIONS:-}" ] && [ ! -e "/usr/local/$file" ]; then
       echo "Not found: /usr/local/$file"
       echo "Install the Vulkan SDK from https://vulkan.lunarg.com/sdk/home#mac"
