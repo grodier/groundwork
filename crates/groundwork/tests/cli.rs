@@ -111,27 +111,32 @@ fn draws_a_picture_of_any_size() {
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_scene_matches_its_stored_picture() {
-    let (_, png) = draw("boxes", "tests/boxes.json", &["--size", "640x360"]);
-    assert!(
-        png == fs::read("tests/boxes.png").unwrap(),
-        "{}/boxes.png isn't the same as tests/boxes.png. If the graphics driver is another \
-         version, run ./setup.sh. If the picture should change, look at it and copy it over.",
-        env!("CARGO_TARGET_TMPDIR")
-    );
+fn a_scene_matches_its_stored_pictures() {
+    for viewpoint in ["front", "above"] {
+        let name = format!("boxes_{viewpoint}");
+        let options = ["--from", viewpoint, "--size", "640x360"];
+        let (_, png) = draw(&name, "tests/boxes.json", &options);
+        assert!(
+            png == fs::read(format!("tests/{name}.png")).unwrap(),
+            "{}/{name}.png isn't the same as tests/{name}.png. If the graphics driver is another \
+             version, run ./setup.sh. If the `png` crate changed, or the picture should change, \
+             look at it and copy it over.",
+            env!("CARGO_TARGET_TMPDIR")
+        );
+    }
 }
 
 #[test]
 fn draws_from_a_viewpoint_or_a_position() {
-    let draw = |name, options: &[&str]| {
+    let draw_boxes = |name, options: &[&str]| {
         let options = [&["--size", "64x36"], options].concat();
         draw(name, "tests/boxes.json", &options).1
     };
-    let front = ["--position", "3,4,11", "--look-at", "0,1,0"];
-    let above = ["--position", "0,16,0", "--look-at", "0,0,0"];
-    assert!(draw("first", &[]) == draw("front", &front));
-    assert!(draw("from", &["--from", "above"]) == draw("above", &above));
-    assert!(draw("first", &[]) != draw("above", &above));
+    let front = draw_boxes("front", &["--position", "3,4,11", "--look-at", "0,1,0"]);
+    let above = draw_boxes("above", &["--position", "0, 16, 0", "--look-at", "0,0,0"]);
+    assert!(draw_boxes("first", &[]) == front);
+    assert!(draw_boxes("from", &["--from", "above"]) == above);
+    assert!(front != above);
 }
 
 #[test]
@@ -146,18 +151,18 @@ fn a_viewpoint_it_cannot_find_is_an_error() {
         (
             "tests/boxes.json",
             &["--from", "hill"][..],
-            "no viewpoint `hill`. It has: front, above",
+            "The scene has no viewpoint `hill`. It has: front, above",
         ),
         (
             &no_viewpoints,
             &[],
-            "no viewpoints. Give --position and --look-at instead",
+            "The scene has no viewpoints. Give --position and --look-at instead",
         ),
     ] {
         let output = groundwork(&[&["picture", scene, "never.png"], options].concat());
         assert_eq!(output.status.code(), Some(1));
         let text = String::from_utf8(output.stderr).unwrap();
-        assert_eq!(text, format!("{scene} has {problem}\n"));
+        assert_eq!(text, format!("{problem}\n"));
         assert!(!fs::exists("never.png").unwrap());
     }
 }
@@ -173,13 +178,14 @@ fn warns_about_each_model_it_skips() {
 
 #[test]
 fn rejects_a_picture_it_cannot_understand() {
-    let files = "`picture` takes a scene file, then a file to save";
-    let from = "Give either --from, or both --position and --look-at";
+    let files_problem = "`picture` takes a scene file, then a .png file to save";
+    let camera_problem = "Give either --from, or both --position and --look-at";
     for (arguments, problem) in [
-        (&[][..], files),
-        (&["a.json"], files),
-        (&["--fast", "a.json", "a.png"], files),
-        (&["a.json", "--size", "64x36"], files),
+        (&[][..], files_problem),
+        (&["a.json"], files_problem),
+        (&["a.json", "b.json"], files_problem),
+        (&["--fast", "a.json", "a.png"], files_problem),
+        (&["a.json", "--size", "64x36"], files_problem),
         (&["a.json", "a.png", "--fast"], "Unknown argument: --fast"),
         (&["a.json", "a.png", "--size"], "--size needs a value"),
         (&["a.json", "a.png", "--size", "big"], "Not a size: big"),
@@ -191,10 +197,10 @@ fn rejects_a_picture_it_cannot_understand() {
             &["a.json", "a.png", "--look-at", "0,2,nan"],
             "Not a point like 0,2,10: 0,2,nan",
         ),
-        (&["a.json", "a.png", "--position", "0,2,10"], from),
+        (&["a.json", "a.png", "--position", "0,2,10"], camera_problem),
         (
             &["a.json", "a.png", "--from", "hill", "--look-at", "0,2,10"],
-            from,
+            camera_problem,
         ),
     ] {
         let output = groundwork(&[&["picture"], arguments].concat());

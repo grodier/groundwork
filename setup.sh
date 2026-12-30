@@ -46,7 +46,7 @@ if [ "$(.slang/bin/slangc -v 2>&1)" != "$slang_version" ]; then
   curl --proto '=https' --tlsv1.2 -sSfL -o .slang/download.tar.gz \
     "https://github.com/shader-slang/slang/releases/download/v$slang_version/slang-$slang_version-$slang_system.tar.gz"
   echo "$slang_checksum  .slang/download.tar.gz" | shasum -a 256 -c -
-  tar -xzf .slang/download.tar.gz -C .slang
+  tar -xzmf .slang/download.tar.gz -C .slang
   rm .slang/download.tar.gz
 fi
 

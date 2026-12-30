@@ -1,7 +1,6 @@
 use std::{
     ffi::{CString, c_void},
-    mem::{self, size_of_val},
-    ptr,
+    mem, ptr,
     rc::Rc,
     sync::Mutex,
 };
@@ -344,8 +343,8 @@ impl Gpu {
         items: &[T],
         usage: vk::BufferUsageFlags,
     ) -> Result<Buffer<'_>> {
-        // Vulkan can't make an empty buffer.
-        let byte_count = size_of_val(items).max(1) as u64;
+        const SMALLEST_VULKAN_BUFFER_BYTES: usize = 1;
+        let byte_count = size_of_val(items).max(SMALLEST_VULKAN_BUFFER_BYTES) as u64;
         let buffer = self.create_buffer(byte_count, usage)?;
         unsafe {
             let mapped = self.device.map_memory(
@@ -355,7 +354,6 @@ impl Gpu {
                 vk::MemoryMapFlags::empty(),
             )?;
             ptr::copy_nonoverlapping(items.as_ptr(), mapped.cast(), items.len());
-            self.device.unmap_memory(buffer.memory);
         }
         Ok(buffer)
     }

@@ -58,14 +58,14 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         ["open"] => app::run().map_err(Problem::Failed)?,
         ["open", ..] => return Err(Problem::Usage("`open` takes nothing after it".into())),
         ["picture", scene, file, options @ ..]
-            if !scene.starts_with('-') && !file.starts_with('-') =>
+            if !scene.starts_with('-') && file.ends_with(".png") =>
         {
             let options = parse_picture_options(options).map_err(Problem::Usage)?;
             picture(scene, file, options).map_err(Problem::Failed)?;
         }
         ["picture", ..] => {
             return Err(Problem::Usage(
-                "`picture` takes a scene file, then a file to save".into(),
+                "`picture` takes a scene file, then a .png file to save".into(),
             ));
         }
         [argument, ..] => {
@@ -103,52 +103,47 @@ fn shape_or_model(entity: &Entity) -> &str {
 }
 
 struct PictureOptions<'a> {
-    from: Option<&'a str>,
+    viewpoint_name: Option<&'a str>,
     camera: Option<Camera>,
-    width: u32,
-    height: u32,
+    size: (u32, u32),
 }
 
 fn parse_picture_options<'a>(options: &[&'a str]) -> Result<PictureOptions<'a>, String> {
-    let (mut from, mut position, mut look_at) = (None, None, None);
-    let (mut width, mut height) = (1280, 720);
+    let (mut viewpoint_name, mut position, mut look_at) = (None, None, None);
+    let mut size = (1280, 720);
     let mut options = options.iter();
     while let Some(&option) = options.next() {
         let mut value = || options.next().ok_or(format!("{option} needs a value"));
         match option {
-            "--from" => from = Some(*value()?),
+            "--from" => viewpoint_name = Some(*value()?),
             "--position" => position = Some(parse_point(value()?)?),
             "--look-at" => look_at = Some(parse_point(value()?)?),
-            "--size" => (width, height) = parse_size(value()?)?,
+            "--size" => size = parse_size(value()?)?,
             _ => return Err(format!("Unknown argument: {option}")),
         }
     }
-    let camera = match (from, position, look_at) {
+    let camera = match (viewpoint_name, position, look_at) {
         (_, None, None) => None,
         (None, Some(position), Some(look_at)) => Some(Camera { position, look_at }),
         _ => return Err("Give either --from, or both --position and --look-at".into()),
     };
     Ok(PictureOptions {
-        from,
+        viewpoint_name,
         camera,
-        width,
-        height,
+        size,
     })
 }
 
 fn parse_point(point: &str) -> Result<DVec3, String> {
-    let numbers: Option<Vec<f64>> = point
+    let numbers: Result<Vec<f64>, _> = point
         .split(',')
-        .map(|number| {
-            number
-                .parse()
-                .ok()
-                .filter(|number: &f64| number.is_finite())
-        })
+        .map(|number| number.trim().parse())
         .collect();
     numbers
+        .ok()
         .and_then(|numbers| <[f64; 3]>::try_from(numbers).ok())
         .map(DVec3::from)
+        .filter(|point| point.is_finite())
         .ok_or(format!("Not a point like 0,2,10: {point}"))
 }
 
@@ -163,8 +158,7 @@ fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), 
     let camera = match options.camera {
         Some(camera) => camera,
         None => {
-            let viewpoint = find_viewpoint(&scene.viewpoints, options.from)
-                .map_err(|problem| format!("{scene_file} has no {problem}"))?;
+            let viewpoint = find_viewpoint(&scene.viewpoints, options.viewpoint_name)?;
             Camera {
                 position: viewpoint.position,
                 look_at: viewpoint.look_at,
@@ -179,7 +173,7 @@ fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), 
             );
         }
     }
-    let (width, height) = (options.width, options.height);
+    let (width, height) = options.size;
     let picture = render::draw_picture(&scene.entities, &camera, width, height)?;
     tools::save_png(Path::new(file), width, height, &picture.rgba_pixels)?;
     println!("Drew {file} with {}", picture.driver);
@@ -191,7 +185,7 @@ fn find_viewpoint<'a>(
     name: Option<&str>,
 ) -> Result<&'a Viewpoint, String> {
     let Some(first) = viewpoints.first() else {
-        return Err("viewpoints. Give --position and --look-at instead".into());
+        return Err("The scene has no viewpoints. Give --position and --look-at instead".into());
     };
     let Some(name) = name else {
         return Ok(first);
@@ -204,6 +198,9 @@ fn find_viewpoint<'a>(
                 .iter()
                 .map(|viewpoint| viewpoint.name.as_str())
                 .collect();
-            format!("viewpoint `{name}`. It has: {}", names.join(", "))
+            format!(
+                "The scene has no viewpoint `{name}`. It has: {}",
+                names.join(", ")
+            )
         })
 }

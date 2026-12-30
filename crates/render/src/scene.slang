@@ -3,7 +3,7 @@ static const float SUNLIGHT = 0.7;
 static const float LIGHT_FROM_ALL_SIDES = 0.3;
 
 [[vk::push_constant]]
-ConstantBuffer<float4x4> clip_from_camera;
+ConstantBuffer<float4x4> clip_from_camera_relative;
 
 struct Corner
 {
@@ -11,7 +11,7 @@ struct Corner
     float3 normal;
 }
 
-struct Entity
+struct DrawnEntity
 {
     float3 position_from_camera;
     float4 rotation;
@@ -38,12 +38,12 @@ float3 linear_from_srgb(float3 color)
 }
 
 [shader("vertex")]
-Point vertex_main(Corner corner, Entity entity)
+Point vertex_main(Corner corner, DrawnEntity entity)
 {
     float3 position = entity.position_from_camera
         + rotate(corner.position * entity.size, entity.rotation);
     Point point;
-    point.position = mul(clip_from_camera, float4(position, 1));
+    point.position = mul(clip_from_camera_relative, float4(position, 1));
     point.normal = rotate(corner.normal, entity.rotation);
     point.color = linear_from_srgb(entity.srgb_color);
     return point;

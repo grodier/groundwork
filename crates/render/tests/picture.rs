@@ -14,32 +14,33 @@ fn box_centred_at(centre: DVec3, rotation: DQuat, size: DVec3, srgb_color: [u8; 
     }
 }
 
-/// Vulkan lets a driver be one step out when it rounds a colour.
 #[track_caller]
-fn assert_middle_pixel(entities: &[Entity], camera: &Camera, rgb: [u8; 3]) {
-    let picture = draw_picture(entities, camera, 3, 3).unwrap();
-    let pixel = picture.rgba_pixels.as_chunks::<4>().0[4];
-    let is_close = rgb.iter().zip(pixel).all(|(a, b)| a.abs_diff(b) <= 1);
+fn assert_pixel(entities: &[Entity], camera: &Camera, rgb: [u8; 3]) {
+    const DRIVER_ROUNDING_ERROR: u8 = 1;
+    let pixel = draw_picture(entities, camera, 1, 1).unwrap().rgba_pixels;
+    let is_close = rgb
+        .iter()
+        .zip(&pixel)
+        .all(|(a, b)| a.abs_diff(*b) <= DRIVER_ROUNDING_ERROR);
     assert!(is_close, "{pixel:?} isn't {rgb:?} from {}", camera.position);
 }
 
-const FROM_THE_FRONT: Camera = Camera {
-    position: DVec3::Z,
-    look_at: DVec3::ZERO,
-};
-
 #[test]
 fn every_pixel_of_an_empty_scene_is_sky() {
-    let picture = draw_picture(&[], &FROM_THE_FRONT, 64, 36).unwrap();
+    let camera = Camera {
+        position: DVec3::Z,
+        look_at: DVec3::ZERO,
+    };
+    let picture = draw_picture(&[], &camera, 64, 36).unwrap();
     assert_eq!(picture.rgba_pixels.len(), 64 * 36 * 4);
     for pixel in picture.rgba_pixels.as_chunks().0 {
         assert_eq!(pixel, &[135, 206, 235, 255]);
     }
 }
 
-/// The sun is towards (3, 6, 2), which is 7 long. A side facing it gets all the light, 1. A side
-/// facing up gets 0.3 + 0.7 × 6/7 = 0.9, and a side facing away gets 0.3. In sRGB, those are 255,
-/// 243 and 149.
+/// Light is 0.3 + 0.7 × the cosine of the angle to the sun, which is towards (3, 6, 2) / 7. So up
+/// gets 0.9, +X 0.6, +Z 0.5, halfway between +X and +Z 0.65, and down 0.3. In sRGB, those are 243,
+/// 203, 188, 211 and 149.
 #[test]
 fn the_sun_lights_a_side_by_the_way_it_faces() {
     let cube = DVec3::splat(2.0);
@@ -61,7 +62,7 @@ fn the_sun_lights_a_side_by_the_way_it_faces() {
             position: facing * 10.0,
             look_at: DVec3::ZERO,
         };
-        assert_middle_pixel(&[entity], &camera, [light; 3]);
+        assert_pixel(&[entity], &camera, [light; 3]);
     }
 }
 
@@ -74,16 +75,30 @@ fn the_nearest_box_shows_from_10_cm_to_10_km() {
             let centre = position + DVec3::NEG_Z * (distance + side / 2.0);
             box_centred_at(centre, DQuat::IDENTITY, DVec3::splat(side), srgb_color)
         };
-        let near = || box_ahead(0.1, 0.02, [255, 0, 0]);
-        let far = || box_ahead(10_000.0, 1000.0, [0, 0, 255]);
+        let near = box_ahead(0.1, 0.02, [255, 0, 0]);
+        let far = box_ahead(10_000.0, 1000.0, [0, 0, 255]);
         let camera = Camera {
             position,
             look_at: position + DVec3::NEG_Z,
         };
-        assert_middle_pixel(&[near(), far()], &camera, red);
-        assert_middle_pixel(&[far(), near()], &camera, red);
-        assert_middle_pixel(&[far()], &camera, blue);
+        let mut entities = [near, far];
+        assert_pixel(&entities, &camera, red);
+        entities.reverse();
+        assert_pixel(&entities, &camera, red);
+        assert_pixel(&entities[..1], &camera, blue);
     }
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "is_normalized")]
+fn a_rotation_whose_length_is_not_1_stops_a_debug_build() {
+    let entity = box_centred_at(DVec3::ZERO, DQuat::IDENTITY * 2.0, DVec3::ONE, [255; 3]);
+    let camera = Camera {
+        position: DVec3::Z,
+        look_at: DVec3::ZERO,
+    };
+    let _ = draw_picture(&[entity], &camera, 1, 1);
 }
 
 #[test]
@@ -98,8 +113,12 @@ fn a_camera_must_face_somewhere() {
 
 #[test]
 fn rejects_a_size_the_driver_cannot_draw() {
+    let camera = Camera {
+        position: DVec3::Z,
+        look_at: DVec3::ZERO,
+    };
     for (width, height) in [(0, 36), (64, 0), (u32::MAX, 36)] {
-        let Err(error) = draw_picture(&[], &FROM_THE_FRONT, width, height) else {
+        let Err(error) = draw_picture(&[], &camera, width, height) else {
             panic!("drew {width}x{height}");
         };
         assert!(

@@ -4,7 +4,7 @@ An original open-world game and the engine built alongside it. The [discovery ma
 
 ## Run it
 
-On a Mac with an Apple chip and macOS 26 or later, or on Ubuntu:
+On a Mac with an Apple chip and macOS 26 or later, or on Ubuntu with an x86-64 processor:
 
 ```sh
 ./setup.sh

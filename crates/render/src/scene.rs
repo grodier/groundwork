@@ -1,8 +1,4 @@
-use std::{
-    f32::consts::FRAC_PI_3,
-    io::Cursor,
-    mem::{offset_of, size_of},
-};
+use std::{f32::consts::FRAC_PI_3, io::Cursor, mem::offset_of};
 
 use ash::{util::read_spv, vk};
 use glam::{DVec3, Mat4, Quat, Vec3, Vec3Swizzles, camera::rh::proj, dcamera::rh::view};
@@ -43,9 +39,8 @@ pub struct SceneRenderer<'gpu> {
     box_index_count: u32,
 }
 
-/// Everything one picture needs, which must outlive the commands that draw it.
 pub struct Frame<'gpu> {
-    clip_from_camera: Mat4,
+    clip_from_camera_relative: Mat4,
     boxes: Buffer<'gpu>,
     box_count: u32,
     depth: Image<'gpu>,
@@ -54,7 +49,7 @@ pub struct Frame<'gpu> {
 
 impl<'gpu> SceneRenderer<'gpu> {
     pub fn new(gpu: &'gpu Gpu, color_format: vk::Format) -> Result<Self> {
-        let (corners, triangles) = box_mesh();
+        let (corners, triangles) = one_metre_box_standing_on_origin();
         let mut this = Self {
             gpu,
             layout: vk::PipelineLayout::null(),
@@ -62,7 +57,7 @@ impl<'gpu> SceneRenderer<'gpu> {
             box_corners: gpu.create_filled_buffer(&corners, vk::BufferUsageFlags::VERTEX_BUFFER)?,
             box_triangles: gpu
                 .create_filled_buffer(&triangles, vk::BufferUsageFlags::INDEX_BUFFER)?,
-            box_index_count: triangles.as_flattened().len() as u32,
+            box_index_count: triangles.len() as u32,
         };
         let spirv = read_spv(&mut Cursor::new(include_bytes!(concat!(
             env!("OUT_DIR"),
@@ -106,8 +101,7 @@ impl<'gpu> SceneRenderer<'gpu> {
         const THREE_FLOATS: vk::Format = vk::Format::R32G32B32_SFLOAT;
         const FOUR_FLOATS: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
         const FOUR_BYTES: vk::Format = vk::Format::R8G8B8A8_UNORM;
-        // In the order `scene.slang` declares them, because Slang numbers them that way.
-        let inputs = [
+        let inputs_in_shader_order = [
             (0, THREE_FLOATS, offset_of!(Corner, position)),
             (0, THREE_FLOATS, offset_of!(Corner, normal)),
             (
@@ -119,16 +113,16 @@ impl<'gpu> SceneRenderer<'gpu> {
             (1, THREE_FLOATS, offset_of!(DrawnEntity, size)),
             (1, FOUR_BYTES, offset_of!(DrawnEntity, srgb_color)),
         ];
-        let mut location = 0;
-        let inputs = inputs.map(|(buffer, format, offset)| {
-            let input = vk::VertexInputAttributeDescription::default()
-                .location(location)
-                .binding(buffer)
-                .format(format)
-                .offset(offset as u32);
-            location += 1;
-            input
-        });
+        let inputs: Vec<_> = (0..)
+            .zip(inputs_in_shader_order)
+            .map(|(location, (buffer, format, offset))| {
+                vk::VertexInputAttributeDescription::default()
+                    .location(location)
+                    .binding(buffer)
+                    .format(format)
+                    .offset(offset as u32)
+            })
+            .collect();
         let buffers = [
             vk::VertexInputBindingDescription::default()
                 .binding(0)
@@ -207,17 +201,20 @@ impl<'gpu> SceneRenderer<'gpu> {
                 Appearance::Box {
                     size,
                     srgb_color: [red, green, blue],
-                } => Some(DrawnEntity {
-                    position_from_camera: (entity.position - camera.position).as_vec3(),
-                    rotation: entity.rotation.as_quat(),
-                    size: size.as_vec3(),
-                    srgb_color: [red, green, blue, 255],
-                }),
+                } => {
+                    debug_assert!(entity.rotation.is_normalized(), "{entity:?}");
+                    Some(DrawnEntity {
+                        position_from_camera: (entity.position - camera.position).as_vec3(),
+                        rotation: entity.rotation.as_quat(),
+                        size: size.as_vec3(),
+                        srgb_color: [red, green, blue, 255],
+                    })
+                }
                 Appearance::Model { .. } => None,
             })
             .collect();
         Ok(Frame {
-            clip_from_camera: clip_from_camera(camera, extent)?,
+            clip_from_camera_relative: clip_from_camera_relative(camera, extent)?,
             boxes: self
                 .gpu
                 .create_filled_buffer(&boxes, vk::BufferUsageFlags::VERTEX_BUFFER)?,
@@ -232,7 +229,6 @@ impl<'gpu> SceneRenderer<'gpu> {
         })
     }
 
-    /// Leaves `color` ready for more drawing.
     pub fn draw(&self, commands: vk::CommandBuffer, frame: &Frame, color: &Image) {
         let device = &self.gpu.device;
         let depth_stages = vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
@@ -310,7 +306,7 @@ impl<'gpu> SceneRenderer<'gpu> {
                 vk::ShaderStageFlags::VERTEX,
                 0,
                 frame
-                    .clip_from_camera
+                    .clip_from_camera_relative
                     .to_cols_array()
                     .map(f32::to_ne_bytes)
                     .as_flattened(),
@@ -342,28 +338,26 @@ impl Drop for SceneRenderer<'_> {
     }
 }
 
-fn clip_from_camera(camera: &Camera, extent: vk::Extent2D) -> Result<Mat4> {
+fn clip_from_camera_relative(camera: &Camera, extent: vk::Extent2D) -> Result<Mat4> {
     let forward = (camera.look_at - camera.position)
         .try_normalize()
         .ok_or("The camera is at the very point it looks at, so it faces no direction.")?;
     let straight_up_or_down = forward.y.abs() == 1.0;
     let up = if straight_up_or_down {
-        DVec3::NEG_Z
+        DVec3::Z * forward.y
     } else {
         DVec3::Y
     };
-    let view = view::look_to_quat(forward, up).as_quat();
+    let rotation = view::look_to_quat(forward, up).as_quat();
     let aspect_ratio = extent.width as f32 / extent.height as f32;
     Ok(proj::vulkan::perspective_infinite_reverse(
         VERTICAL_FIELD_OF_VIEW,
         aspect_ratio,
         NEAREST_METRES,
-    ) * Mat4::from_quat(view))
+    ) * Mat4::from_quat(rotation))
 }
 
-/// A box one metre each way, standing on the origin. Each triangle is three indices into the
-/// corners.
-fn box_mesh() -> (Vec<Corner>, Vec<[u32; 3]>) {
+fn one_metre_box_standing_on_origin() -> (Vec<Corner>, Vec<u32>) {
     let (mut corners, mut triangles) = (vec![], vec![]);
     for axis in Vec3::AXES {
         for normal in [axis, -axis] {
@@ -376,7 +370,7 @@ fn box_mesh() -> (Vec<Corner>, Vec<[u32; 3]>) {
                     normal,
                 }),
             );
-            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+            triangles.extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
         }
     }
     (corners, triangles)
