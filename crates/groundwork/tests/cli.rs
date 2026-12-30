@@ -88,57 +88,6 @@ fn open_takes_nothing_after_it() {
     );
 }
 
-fn draw(name: &str, scene: &str, options: &[&str]) -> (Output, Vec<u8>) {
-    let file = format!("{}/{name}.png", env!("CARGO_TARGET_TMPDIR"));
-    let _ = fs::remove_file(&file);
-    let output = groundwork(&[&["picture", scene, &file], options].concat());
-    assert!(output.status.success(), "{output:?}");
-    let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.starts_with(&format!("Drew {file} with ")), "{text}");
-    (output, fs::read(file).unwrap())
-}
-
-#[test]
-fn draws_a_picture_of_any_size() {
-    for (name, size, header) in [
-        ("default", &[][..], [1280_u32, 720]),
-        ("small", &["--size", "64x36"], [64, 36]),
-    ] {
-        let (_, png) = draw(name, "tests/boxes.json", size);
-        assert_eq!(png[16..24], header.map(u32::to_be_bytes).concat());
-    }
-}
-
-#[test]
-#[cfg(target_os = "linux")]
-fn a_scene_matches_its_stored_pictures() {
-    for viewpoint in ["front", "above"] {
-        let name = format!("boxes_{viewpoint}");
-        let options = ["--from", viewpoint, "--size", "640x360"];
-        let (_, png) = draw(&name, "tests/boxes.json", &options);
-        assert!(
-            png == fs::read(format!("tests/{name}.png")).unwrap(),
-            "{}/{name}.png isn't the same as tests/{name}.png. If the graphics driver is another \
-             version, run ./setup.sh. If the `png` crate changed, or the picture should change, \
-             look at it and copy it over.",
-            env!("CARGO_TARGET_TMPDIR")
-        );
-    }
-}
-
-#[test]
-fn draws_from_a_viewpoint_or_a_position() {
-    let draw_boxes = |name, options: &[&str]| {
-        let options = [&["--size", "64x36"], options].concat();
-        draw(name, "tests/boxes.json", &options).1
-    };
-    let front = draw_boxes("front", &["--position", "3,4,11", "--look-at", "0,1,0"]);
-    let above = draw_boxes("above", &["--position", "0, 16, 0", "--look-at", "0,0,0"]);
-    assert!(draw_boxes("first", &[]) == front);
-    assert!(draw_boxes("from", &["--from", "above"]) == above);
-    assert!(front != above);
-}
-
 #[test]
 fn a_viewpoint_it_cannot_find_is_an_error() {
     let no_viewpoints = format!("{}/no_viewpoints.json", env!("CARGO_TARGET_TMPDIR"));
@@ -165,15 +114,6 @@ fn a_viewpoint_it_cannot_find_is_an_error() {
         assert_eq!(text, format!("{problem}\n"));
         assert!(!fs::exists("never.png").unwrap());
     }
-}
-
-#[test]
-fn warns_about_each_model_it_skips() {
-    let (output, _) = draw("sample", "tests/sample.json", &["--size", "64x36"]);
-    assert_eq!(
-        String::from_utf8(output.stderr).unwrap(),
-        "Skipped hut: models like models/hut.glb can't be drawn yet\n"
-    );
 }
 
 #[test]
@@ -210,34 +150,98 @@ fn rejects_a_picture_it_cannot_understand() {
     }
 }
 
-#[test]
-fn a_missing_vulkan_part_is_an_error() {
-    let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
-    assert!(cfg!(target_os = "macos") || fs::exists(driver_for_another_chip).unwrap());
-    for (variable, path, problem) in [
-        (
-            "VK_LAYER_PATH",
-            "/nowhere",
-            "The Vulkan validation layer is missing",
-        ),
-        ("VK_DRIVER_FILES", "/nowhere", "graphics driver"),
-        (
-            "VK_DRIVER_FILES",
-            driver_for_another_chip,
-            "graphics driver",
-        ),
-    ] {
-        let file = format!("{}/missing.png", env!("CARGO_TARGET_TMPDIR"));
+mod needs_vulkan {
+    use super::*;
+
+    fn draw(name: &str, scene: &str, options: &[&str]) -> (Output, Vec<u8>) {
+        let file = format!("{}/{name}.png", env!("CARGO_TARGET_TMPDIR"));
         let _ = fs::remove_file(&file);
-        let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
-            .args(["picture", "tests/boxes.json", &file])
-            .env(variable, path)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        let text = String::from_utf8(output.stderr).unwrap();
-        assert!(text.contains(problem), "{text}");
-        assert!(text.contains("Run ./setup.sh"), "{text}");
-        assert!(!fs::exists(file).unwrap());
+        let output = groundwork(&[&["picture", scene, &file], options].concat());
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(text.starts_with(&format!("Drew {file} with ")), "{text}");
+        (output, fs::read(file).unwrap())
+    }
+
+    #[test]
+    fn draws_a_picture_of_any_size() {
+        for (name, size, header) in [
+            ("default", &[][..], [1280_u32, 720]),
+            ("small", &["--size", "64x36"], [64, 36]),
+        ] {
+            let (_, png) = draw(name, "tests/boxes.json", size);
+            assert_eq!(png[16..24], header.map(u32::to_be_bytes).concat());
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_scene_matches_its_stored_pictures() {
+        for viewpoint in ["front", "above"] {
+            let name = format!("boxes_{viewpoint}");
+            let options = ["--from", viewpoint, "--size", "640x360"];
+            let (_, png) = draw(&name, "tests/boxes.json", &options);
+            assert!(
+                png == fs::read(format!("tests/{name}.png")).unwrap(),
+                "{}/{name}.png isn't the same as tests/{name}.png. If the graphics driver is \
+                 another version, run ./setup.sh. If the `png` crate changed, or the picture \
+                 should change, look at it and copy it over.",
+                env!("CARGO_TARGET_TMPDIR")
+            );
+        }
+    }
+
+    #[test]
+    fn draws_from_a_viewpoint_or_a_position() {
+        let draw_boxes = |name, options: &[&str]| {
+            let options = [&["--size", "64x36"], options].concat();
+            draw(name, "tests/boxes.json", &options).1
+        };
+        let front = draw_boxes("front", &["--position", "3,4,11", "--look-at", "0,1,0"]);
+        let above = draw_boxes("above", &["--position", "0, 16, 0", "--look-at", "0,0,0"]);
+        assert!(draw_boxes("first", &[]) == front);
+        assert!(draw_boxes("from", &["--from", "above"]) == above);
+        assert!(front != above);
+    }
+
+    #[test]
+    fn warns_about_each_model_it_skips() {
+        let (output, _) = draw("sample", "tests/sample.json", &["--size", "64x36"]);
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            "Skipped hut: models like models/hut.glb can't be drawn yet\n"
+        );
+    }
+
+    #[test]
+    fn a_missing_vulkan_part_is_an_error() {
+        let driver_for_another_chip = "/usr/share/vulkan/icd.d/asahi_icd.json";
+        assert!(cfg!(target_os = "macos") || fs::exists(driver_for_another_chip).unwrap());
+        for (variable, path, problem) in [
+            (
+                "VK_LAYER_PATH",
+                "/nowhere",
+                "The Vulkan validation layer is missing",
+            ),
+            ("VK_DRIVER_FILES", "/nowhere", "graphics driver"),
+            (
+                "VK_DRIVER_FILES",
+                driver_for_another_chip,
+                "graphics driver",
+            ),
+        ] {
+            let file = format!("{}/missing.png", env!("CARGO_TARGET_TMPDIR"));
+            let _ = fs::remove_file(&file);
+            let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+                .args(["picture", "tests/boxes.json", &file])
+                .env(variable, path)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            let text = String::from_utf8(output.stderr).unwrap();
+            assert!(text.contains(problem), "{text}");
+            assert!(text.contains("Run ./setup.sh"), "{text}");
+            assert!(!fs::exists(file).unwrap());
+        }
     }
 }
