@@ -8,7 +8,7 @@ An original open-world game and the engine built alongside it, written in Rust a
 - Tracker: GitHub issues (grodier/groundwork)
 - Knowledge: `GLOSSARY.md` and `adr/`
 - Check: `./check.sh`, which every PR also runs
-- Tiers: `tier:auto`, `tier:glance`, `tier:review`
+- Tiers: `/checkpoint` merges a `tier:auto` slice itself. Any other slice waits for the user. `tier:glance` isn't used here
 
 ### Design
 
