@@ -84,7 +84,7 @@ fn the_nearest_box_shows_from_10_cm_to_10_km() {
 #[test]
 fn straight_up_shows_minus_z_at_the_bottom_and_straight_down_at_the_top() {
     for (direction, rows_are_sky) in [(DVec3::Y, [true, false]), (DVec3::NEG_Y, [false, true])] {
-        // Dividing 49 by its own length rounds to just under 1.
+        // 49 × (1 / 49) rounds to just under 1, which is how glam normalizes a 49-metre view.
         for metres_away in [1, 49] {
             let position = -direction * f64::from(metres_away);
             let camera = Camera::looking_at(position, DVec3::ZERO).unwrap();
