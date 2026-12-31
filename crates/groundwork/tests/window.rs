@@ -237,12 +237,13 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
         corner
     };
     let (left, top) = wait_for_window(1280, 720);
-    // Going from "n/a" to the first number is one change.
+    // Going from "n/a" to the first number is one change. These columns hold only the latest time, as
+    // the panel's right edge moves with the longest line.
     desktop.wait_for_changes(2, |screen| {
         let rows = screen.pixels.chunks_exact(screen.width).skip(top);
         let graphics_line = rows.take(44).skip(29);
         graphics_line
-            .flat_map(|row| &row[left..][FRAME_TIMES_COLUMNS])
+            .flat_map(|row| &row[left + 90..left + 155])
             .copied()
             .collect()
     });
