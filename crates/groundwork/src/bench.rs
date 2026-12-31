@@ -3,11 +3,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use render::{Camera, DrawTimes, PictureRenderer};
+use render::{Camera, PictureDrawTimes, PictureRenderer};
+use tools::AddedShapes;
 use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
 const TIMED_FRAMES: usize = 300;
+const BETWEEN_FRAMES: Duration = Duration::from_millis(16);
 
 pub struct TimedFrame {
     processor: Duration,
@@ -16,16 +18,20 @@ pub struct TimedFrame {
 }
 
 pub fn draw_frames(
-    entities: &[Entity],
+    entities: &mut [Entity],
+    added_shapes: &AddedShapes,
     camera: &Camera,
     width: u32,
     height: u32,
 ) -> Result<(String, Vec<TimedFrame>), Box<dyn Error>> {
     let mut renderer = PictureRenderer::new(width, height)?;
     let driver = renderer.driver().to_owned();
-    let mut draw = || -> Result<TimedFrame, Box<dyn Error>> {
+    let draw = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
-        let DrawTimes {
+        // The shapes move by the same amount however long a frame takes, so that every run draws
+        // the same frames.
+        added_shapes.move_to(BETWEEN_FRAMES * frame_number, entities);
+        let PictureDrawTimes {
             waited,
             graphics,
             submit_to_finished,
@@ -36,8 +42,9 @@ pub fn draw_frames(
             submit_to_finished,
         })
     };
-    let frames = (0..WARM_UP_FRAMES + TIMED_FRAMES)
-        .map(|_| draw())
+    let frames = (0..)
+        .take(WARM_UP_FRAMES + TIMED_FRAMES)
+        .map(draw)
         .collect::<Result<Vec<_>, _>>();
     let mut frames = renderer.close(frames)?;
     Ok((driver, frames.split_off(WARM_UP_FRAMES)))
@@ -53,13 +60,7 @@ pub fn table(frames: &[TimedFrame]) -> String {
         table += &format!("{label:<18} {median:>8} {worst:>8}\n");
     };
     add_row("Processor", |frame| Some(frame.processor));
-    add_row("Graphics", |frame| {
-        // The graphics chip works only between submit and finished, so a longer time means its clock
-        // was wrong.
-        frame
-            .graphics
-            .filter(|&graphics| graphics <= frame.submit_to_finished)
-    });
+    add_row("Graphics", |frame| frame.graphics);
     add_row("Submit to finished", |frame| Some(frame.submit_to_finished));
     add_row("Whole frame", |frame| {
         Some(frame.processor + frame.submit_to_finished)
@@ -117,11 +118,9 @@ Whole frame          1.8 ms   1.8 ms
     }
 
     #[test]
-    fn a_missing_or_impossible_graphics_time_is_not_available() {
-        let missing = frame(300, None, 1500);
-        let longer_than_the_wait = frame(300, Some(1501), 1500);
+    fn a_missing_graphics_time_is_not_available() {
         assert_eq!(
-            table(&[missing, longer_than_the_wait]),
+            table(&[frame(300, None, 1500)]),
             "                     median    worst
 Processor            0.3 ms   0.3 ms
 Graphics                n/a      n/a
@@ -129,5 +128,27 @@ Submit to finished   1.5 ms   1.5 ms
 Whole frame          1.8 ms   1.8 ms
 "
         );
+    }
+
+    mod needs_vulkan {
+        use glam::DVec3;
+        use world::Viewpoint;
+
+        use super::*;
+
+        #[test]
+        fn the_added_shapes_move() {
+            let viewpoint = Viewpoint {
+                name: "front".into(),
+                position: DVec3::Z,
+                look_at: DVec3::ZERO,
+            };
+            let mut entities = vec![];
+            let shapes = AddedShapes::add_to(&mut entities, 1, &viewpoint, 1.0);
+            let start = entities[0].position;
+            let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at).unwrap();
+            draw_frames(&mut entities, &shapes, &camera, 8, 8).unwrap();
+            assert_ne!(entities[0].position, start);
+        }
     }
 }

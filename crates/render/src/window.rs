@@ -11,6 +11,7 @@ use world::Entity;
 use crate::{
     Result, WHOLE_IMAGE,
     gpu::{Gpu, Image, Surface, ValidationMessages, Vulkan},
+    graphics_timer::GraphicsTimer,
     scene::{Camera, PreparedFrame, SceneRenderer},
     text::TextRenderer,
 };
@@ -44,12 +45,24 @@ struct WindowImage {
     drawn: vk::Semaphore,
 }
 
+pub struct WindowDrawTimes {
+    /// How long `draw` waited for the graphics chip and the screen, except for the moment it takes
+    /// to copy a new font image.
+    pub waited: Duration,
+    /// By the graphics chip's own clock, for an earlier frame, as this one isn't finished yet.
+    /// Leaves out waiting for the screen and for the frame before. `None` if there's no recent
+    /// usable time.
+    pub graphics: Option<Duration>,
+}
+
 #[derive(Default)]
 struct FrameSlot {
     commands: vk::CommandBuffer,
     image_free: vk::Semaphore,
     finished: vk::Fence,
     frame: Option<PreparedFrame>,
+    timer: Option<GraphicsTimer>,
+    handing_over: Option<Instant>,
 }
 
 impl WindowRenderer {
@@ -104,6 +117,7 @@ impl WindowRenderer {
         };
         for slot in &mut renderer.frame_slots {
             slot.commands = renderer.gpu.allocate_command_buffer()?;
+            slot.timer = GraphicsTimer::new(&renderer.gpu)?;
             unsafe {
                 slot.image_free = renderer
                     .gpu
@@ -137,17 +151,15 @@ impl WindowRenderer {
     /// Takes the window's size in pixels. Leaves out models, which can't be drawn yet. Waits for the
     /// screen's refresh.
     ///
-    /// Returns how long the call waited for the graphics chip and the screen, except for the moment
-    /// it takes to copy a new font image. `None` means nothing was drawn: the window just changed, or
-    /// no image came free within a tenth of a second, as can happen on the Mac while the window is
-    /// covered.
+    /// `None` means nothing was drawn: the window just changed, or no image came free within a tenth
+    /// of a second, as can happen on the Mac while the window is covered.
     pub fn draw(
         &mut self,
         entities: &[Entity],
         camera: &Camera,
         width: u32,
         height: u32,
-    ) -> Result<Option<Duration>> {
+    ) -> Result<Option<WindowDrawTimes>> {
         let result = self.draw_frame(entities, camera, (width, height));
         self.messages.check(result)
     }
@@ -165,7 +177,7 @@ impl WindowRenderer {
         entities: &[Entity],
         camera: &Camera,
         window_size: (u32, u32),
-    ) -> Result<Option<Duration>> {
+    ) -> Result<Option<WindowDrawTimes>> {
         let mut waited = Duration::ZERO;
         let swapchain = match self.swapchain.take() {
             Some(swapchain) if swapchain.window_size == window_size => swapchain,
@@ -181,6 +193,7 @@ impl WindowRenderer {
         };
         let device = &self.gpu.device;
         let slot = &mut self.frame_slots[0];
+        let graphics;
         unsafe {
             count_wait(&mut waited, || {
                 device.wait_for_fences(&[slot.finished], true, u64::MAX)
@@ -204,6 +217,15 @@ impl WindowRenderer {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error.into()),
             };
+            graphics = match (&slot.timer, slot.handing_over) {
+                // After a long gap, such as a minimised window, the slot holds a time from before it.
+                (Some(timer), Some(handing_over))
+                    if handing_over.elapsed() < Duration::from_secs(1) =>
+                {
+                    timer.read(handing_over.elapsed())?
+                }
+                _ => None,
+            };
             let image = &swapchain.images[index as usize];
             let frame = self.scene_renderer.prepare(
                 slot.frame.take(),
@@ -221,6 +243,9 @@ impl WindowRenderer {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
+            if let Some(timer) = &slot.timer {
+                timer.start(slot.commands);
+            }
             self.scene_renderer.draw(
                 slot.commands,
                 &frame,
@@ -243,9 +268,13 @@ impl WindowRenderer {
                 slot.commands,
                 &vk::DependencyInfo::default().image_memory_barriers(&ready_to_show),
             );
+            if let Some(timer) = &slot.timer {
+                timer.stop(slot.commands);
+            }
             device.end_command_buffer(slot.commands)?;
 
             device.reset_fences(&[slot.finished])?;
+            slot.handing_over = Some(Instant::now());
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
@@ -281,7 +310,7 @@ impl WindowRenderer {
             }
         }
         self.frame_slots.rotate_left(1);
-        Ok(Some(waited))
+        Ok(Some(WindowDrawTimes { waited, graphics }))
     }
 
     fn create_swapchain(&self, window_size: (u32, u32)) -> Result<Swapchain> {

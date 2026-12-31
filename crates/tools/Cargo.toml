@@ -9,4 +9,6 @@ workspace = true
 
 [dependencies]
 egui = { workspace = true, features = ["default_fonts"] }
+glam.workspace = true
 png = "0.18.1"
+world.path = "../world"

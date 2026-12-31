@@ -34,43 +34,45 @@ impl GraphicsTimer {
         }))
     }
 
+    /// Holds back the commands recorded after this until the frame before has finished and any image
+    /// this one waits for is free, so that neither counts.
     pub fn start(&self, commands: vk::CommandBuffer) {
-        let device = &self.gpu.device;
         unsafe {
-            device.cmd_reset_query_pool(commands, self.start_and_end, 0, 2);
-            device.cmd_write_timestamp2(
-                commands,
-                vk::PipelineStageFlags2::TOP_OF_PIPE,
-                self.start_and_end,
-                0,
-            );
-        }
+            self.gpu
+                .device
+                .cmd_reset_query_pool(commands, self.start_and_end, 0, 2)
+        };
+        self.stamp(commands, 0);
     }
 
     pub fn stop(&self, commands: vk::CommandBuffer) {
+        self.stamp(commands, 1);
+    }
+
+    fn stamp(&self, commands: vk::CommandBuffer, query: u32) {
         // Vulkan says a timestamp waits for its stage, but KosmicKrisp writes it from separate work
-        // that only a barrier holds back until the drawing is done.
-        let after_drawing = [vk::MemoryBarrier2::default()
+        // that only a barrier holds back until the work before it is done.
+        let after_earlier_work = [vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
             .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
         let device = &self.gpu.device;
         unsafe {
             device.cmd_pipeline_barrier2(
                 commands,
-                &vk::DependencyInfo::default().memory_barriers(&after_drawing),
+                &vk::DependencyInfo::default().memory_barriers(&after_earlier_work),
             );
             device.cmd_write_timestamp2(
                 commands,
                 vk::PipelineStageFlags2::ALL_COMMANDS,
                 self.start_and_end,
-                1,
+                query,
             );
         }
     }
 
-    /// The graphics chip must have finished the commands. `None` if it recorded no usable
-    /// time.
-    pub fn read(&self) -> Result<Option<Duration>> {
+    /// The graphics chip must have run the commands and finished them. `None` if it recorded no
+    /// usable time, or one above `longest_possible`, which means its clock was wrong.
+    pub fn read(&self, longest_possible: Duration) -> Result<Option<Duration>> {
         let mut ticks = [0; 2];
         let read = unsafe {
             self.gpu.device.get_query_pool_results(
@@ -84,11 +86,10 @@ impl GraphicsTimer {
             Err(vk::Result::NOT_READY) => Ok(None),
             read => {
                 read?;
-                Ok(time_between(
-                    ticks,
-                    self.valid_bits,
-                    self.nanoseconds_per_tick,
-                ))
+                Ok(
+                    time_between(ticks, self.valid_bits, self.nanoseconds_per_tick)
+                        .filter(|&time| time <= longest_possible),
+                )
             }
         }
     }
@@ -149,5 +150,21 @@ mod tests {
                 assert_eq!(time_between(ticks, valid_bits, 1.0), None, "{ticks:?}");
             }
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_time_longer_than_it_can_have_taken_is_no_time() {
+        use crate::gpu::Vulkan;
+
+        let gpu = Gpu::new(Vulkan::new(&Default::default(), &[]).unwrap(), None).unwrap();
+        let timer = GraphicsTimer::new(&gpu).unwrap().unwrap();
+        gpu.run_commands(|commands| {
+            timer.start(commands);
+            timer.stop(commands);
+        })
+        .unwrap();
+        assert!(timer.read(Duration::MAX).unwrap().is_some());
+        assert_eq!(timer.read(Duration::ZERO).unwrap(), None);
     }
 }

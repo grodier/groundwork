@@ -16,9 +16,9 @@ use render::{Camera, draw_picture};
 const BOXES: &str = "tests/boxes.json";
 const SKY: [u8; 3] = [135, 206, 235];
 const WHITE: [u8; 3] = [255, 255, 255];
-/// Wide enough for times up to 99.9 ms.
-const FRAME_TIMES_COLUMNS: Range<usize> = 8..290;
-const FRAME_TIMES_ROWS: Range<usize> = 8..35;
+/// Wide enough for times up to 999.9 ms.
+const FRAME_TIMES_COLUMNS: Range<usize> = 8..305;
+const FRAME_TIMES_ROWS: Range<usize> = 8..50;
 
 struct Desktop {
     display: String,
@@ -130,6 +130,19 @@ impl Desktop {
     }
 
     #[track_caller]
+    fn wait_for_changes(&self, count: usize, view: impl Fn(&Screen) -> Vec<[u8; 3]>) {
+        let mut last = view(&self.screen());
+        for change in 1..=count {
+            self.wait_until(&format!("change {change} of {count}"), |screen| {
+                let view = view(screen);
+                let has_changed = view != last;
+                last = view;
+                has_changed
+            });
+        }
+    }
+
+    #[track_caller]
     fn wait_until_still(&self, view: impl Fn(&Screen) -> Vec<[u8; 3]>) -> Vec<[u8; 3]> {
         let mut last = view(&self.screen());
         self.wait_until("the view stop", |_| {
@@ -187,10 +200,11 @@ impl Screen {
 
     fn has_frame_times(&self, (left, top): (usize, usize)) -> bool {
         let row = |y| &self.pixels[(top + y) * self.width + left..][FRAME_TIMES_COLUMNS];
+        let mut lines = [14..29, 29..44].into_iter();
         let beside_text = row(20)[0];
         let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
         beside_text.into_iter().zip(SKY).all(is_darkened_sky)
-            && FRAME_TIMES_ROWS.clone().any(|y| row(y).contains(&WHITE))
+            && lines.all(|mut line| line.any(|y| row(y).contains(&WHITE)))
     }
 }
 
@@ -220,8 +234,19 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     let wait_for_window = |width, height| {
         let corner = desktop.wait_for_picture(&front, width, height);
         desktop.wait_until("the frame times", |screen| screen.has_frame_times(corner));
+        corner
     };
-    wait_for_window(1280, 720);
+    let (left, top) = wait_for_window(1280, 720);
+    // Going from "n/a" to the first number is one change. Look only at the latest time: the rest of
+    // the line changes with the panel's width, even while the time is "n/a".
+    desktop.wait_for_changes(2, |screen| {
+        let rows = screen.pixels.chunks_exact(screen.width).skip(top);
+        let graphics_line = rows.take(44).skip(29);
+        graphics_line
+            .flat_map(|row| &row[left + 90..left + 155])
+            .copied()
+            .collect()
+    });
     for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
@@ -375,6 +400,26 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
     }
     other_app.kill().unwrap();
     other_app.wait().unwrap();
+    desktop.close(app);
+}
+
+#[test]
+fn added_shapes_keep_moving() {
+    let desktop = Desktop::start("added_shapes");
+    let app = desktop
+        .command(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["open", BOXES, "--add-shapes", "100"])
+        .spawn()
+        .unwrap();
+    // The frame times change too, but they're in the window's left half.
+    let right_half = |screen: &Screen| {
+        let rows = screen.pixels.chunks_exact(screen.width);
+        rows.flat_map(|row| &row[screen.width / 2..])
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    const MORE_CHANGES_THAN_OPENING_A_WINDOW: usize = 10;
+    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, right_half);
     desktop.close(app);
 }
 

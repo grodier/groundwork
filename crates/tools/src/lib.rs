@@ -1,8 +1,10 @@
+mod added_shapes;
 mod frame_times;
 mod text_panel;
 
 use std::{error::Error, fs, path::Path};
 
+pub use added_shapes::AddedShapes;
 pub use frame_times::FrameTimes;
 pub use text_panel::{LaidOutText, TextPanel};
 

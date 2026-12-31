@@ -112,11 +112,23 @@ fn rejects_a_scene_it_cannot_open_or_bench() {
         (&["open", "--from", "front"], "`open` takes a scene file"),
         (&["open", "a.json", "--fast"], "Unknown argument: --fast"),
         (&["open", "a.json", "--from"], "--from needs a value"),
+        (
+            &["open", "a.json", "--add-shapes", "many"],
+            "Not a number of shapes: many",
+        ),
+        (
+            &["open", "a.json", "--add-shapes"],
+            "--add-shapes needs a value",
+        ),
         (&["bench"], "`bench` takes a scene file"),
         (&["bench", "--size", "64x36"], "`bench` takes a scene file"),
         (&["bench", "a.json", "--fast"], "Unknown argument: --fast"),
         (&["bench", "a.json", "--from"], "--from needs a value"),
         (&["bench", "a.json", "--size", "big"], "Not a size: big"),
+        (
+            &["bench", "a.json", "--add-shapes", "-5"],
+            "Not a number of shapes: -5",
+        ),
     ] {
         let output = groundwork(arguments);
         assert_eq!(output.status.code(), Some(2));
@@ -280,16 +292,16 @@ mod needs_vulkan {
         );
     }
 
+    fn milliseconds(time: &str) -> Option<f64> {
+        time.trim().strip_suffix(" ms")?.parse().ok()
+    }
+
     #[test]
     fn bench_prints_how_long_the_frames_and_the_file_took() {
         let options = ["--from", "above", "--size", "64x36"];
         let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
         assert!(output.status.success(), "{output:?}");
         let text = String::from_utf8(output.stdout).unwrap();
-        let milliseconds = |time: &str| {
-            let number = time.trim().strip_suffix(" ms")?;
-            number.parse::<f64>().ok()
-        };
         let lines: Vec<&str> = text.lines().collect();
         let [first, header, rows @ .., last] = &lines[..] else {
             panic!("{text}");
@@ -317,6 +329,23 @@ mod needs_vulkan {
         );
         let load_time = last.strip_prefix("Loading the file took ").unwrap();
         assert!(milliseconds(load_time).is_some(), "{text}");
+    }
+
+    #[test]
+    fn bench_draws_the_shapes_you_add() {
+        let median_processor_time = |shape_count| {
+            let options = ["--size", "64x36", "--add-shapes", shape_count];
+            let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
+            let text = String::from_utf8(output.stdout).unwrap();
+            let row = text.lines().find_map(|line| line.strip_prefix("Processor"));
+            milliseconds(&row.unwrap()[..18]).unwrap()
+        };
+        let none = median_processor_time("0");
+        let many = median_processor_time("10000");
+        assert!(
+            many > 5.0 * none,
+            "{many} ms with 10,000, {none} ms without"
+        );
     }
 
     #[test]

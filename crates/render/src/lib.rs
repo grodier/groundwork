@@ -10,9 +10,9 @@ use std::error::Error;
 use ash::vk;
 
 pub use gpu::{VULKAN_LIBRARY, check_vulkan};
-pub use picture::{DrawTimes, Picture, PictureRenderer, draw_picture};
-pub use scene::Camera;
-pub use window::WindowRenderer;
+pub use picture::{Picture, PictureDrawTimes, PictureRenderer, draw_picture};
+pub use scene::{Camera, VERTICAL_FIELD_OF_VIEW_RADIANS};
+pub use window::{WindowDrawTimes, WindowRenderer};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

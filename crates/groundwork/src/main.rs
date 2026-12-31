@@ -12,17 +12,18 @@ use std::{
 use glam::DVec3;
 
 use render::Camera;
+use tools::AddedShapes;
 use world::{Appearance, Entity, Scene, Viewpoint};
 
 const HELP: &str = "\
 Usage: groundwork [OPTION]
        groundwork list <scene.json>
-       groundwork open <scene.json> [--from <viewpoint>]
+       groundwork open <scene.json> [--from <viewpoint>] [--add-shapes <count>]
        groundwork picture <scene.json> <file.png> [--from <viewpoint>]
                           [--position <x,y,z> --look-at <x,y,z>]
                           [--size <width>x<height>]
        groundwork bench <scene.json> [--from <viewpoint>]
-                        [--size <width>x<height>]
+                        [--size <width>x<height>] [--add-shapes <count>]
 
 Commands:
   list           Print the ID, name, shape or model, and position of each entity
@@ -46,6 +47,8 @@ Options:
   --look-at      The point to look at from --position
   --size         Size to draw in pixels [default: 1280x720 for `picture`, and the
                  main display's size for `bench`]
+  --add-shapes   Boxes to add for a harder test. Each is a metre wide and moves
+                 by itself, in view from the scene's first viewpoint
   -h, --help     Print help
   -V, --version  Print version";
 
@@ -79,8 +82,8 @@ fn run(arguments: &[&str]) -> Result<(), Problem> {
         ["list", file] if !file.starts_with('-') => list(file).map_err(Problem::Failed)?,
         ["list", ..] => return Err(Problem::Usage("`list` takes a scene file".into())),
         ["open", scene, options @ ..] if !scene.starts_with('-') => {
-            let viewpoint_name = parse_open_options(options).map_err(Problem::Usage)?;
-            open(scene, viewpoint_name).map_err(Problem::Failed)?;
+            let options = parse_open_options(options).map_err(Problem::Usage)?;
+            open(scene, options).map_err(Problem::Failed)?;
         }
         ["open", ..] => return Err(Problem::Usage("`open` takes a scene file".into())),
         ["picture", scene, file, options @ ..]
@@ -140,30 +143,61 @@ fn shape_or_model(entity: &Entity) -> &str {
     }
 }
 
-fn parse_open_options<'a>(options: &[&'a str]) -> Result<Option<&'a str>, String> {
-    let mut viewpoint_name = None;
+struct OpenOptions<'a> {
+    viewpoint_name: Option<&'a str>,
+    added_shape_count: u32,
+}
+
+fn parse_open_options<'a>(options: &[&'a str]) -> Result<OpenOptions<'a>, String> {
+    let (mut viewpoint_name, mut added_shape_count) = (None, 0);
     let mut options = options.iter();
     while let Some(&option) = options.next() {
+        let mut value = || options.next().ok_or(format!("{option} needs a value"));
         match option {
-            "--from" => viewpoint_name = Some(*options.next().ok_or("--from needs a value")?),
+            "--from" => viewpoint_name = Some(*value()?),
+            "--add-shapes" => added_shape_count = parse_shape_count(value()?)?,
             _ => return Err(format!("Unknown argument: {option}")),
         }
     }
-    Ok(viewpoint_name)
+    Ok(OpenOptions {
+        viewpoint_name,
+        added_shape_count,
+    })
 }
 
-fn open(scene_file: &str, viewpoint_name: Option<&str>) -> Result<(), Box<dyn Error>> {
-    let scene = world::read_scene(Path::new(scene_file))?;
-    let camera = starting_camera(&scene, viewpoint_name)?;
+fn parse_shape_count(count: &str) -> Result<u32, String> {
+    count
+        .parse()
+        .map_err(|_| format!("Not a number of shapes: {count}"))
+}
+
+fn open(scene_file: &str, options: OpenOptions) -> Result<(), Box<dyn Error>> {
+    let mut scene = world::read_scene(Path::new(scene_file))?;
+    let (camera, added_shapes) = set_up_view(
+        &mut scene,
+        options.viewpoint_name,
+        options.added_shape_count,
+    )?;
     warn_about_models(&scene.entities);
     warn_about_debug_build();
-    app::run(&scene.entities, camera)
+    app::run(&mut scene.entities, &added_shapes, camera)
 }
 
-fn starting_camera(scene: &Scene, viewpoint_name: Option<&str>) -> Result<Camera, Box<dyn Error>> {
+fn set_up_view(
+    scene: &mut Scene,
+    viewpoint_name: Option<&str>,
+    added_shape_count: u32,
+) -> Result<(Camera, AddedShapes), Box<dyn Error>> {
     let advice = "Add one to the file";
     let viewpoint = find_viewpoint(&scene.viewpoints, viewpoint_name, advice)?;
-    Camera::looking_at(viewpoint.position, viewpoint.look_at)
+    let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at)?;
+    let added_shapes = AddedShapes::add_to(
+        &mut scene.entities,
+        added_shape_count,
+        &scene.viewpoints[0],
+        render::VERTICAL_FIELD_OF_VIEW_RADIANS.into(),
+    );
+    Ok((camera, added_shapes))
 }
 
 struct PictureOptions<'a> {
@@ -239,37 +273,45 @@ fn picture(scene_file: &str, file: &str, options: PictureOptions) -> Result<(), 
 struct BenchOptions<'a> {
     viewpoint_name: Option<&'a str>,
     size: Option<(u32, u32)>,
+    added_shape_count: u32,
 }
 
 fn parse_bench_options<'a>(options: &[&'a str]) -> Result<BenchOptions<'a>, String> {
-    let (mut viewpoint_name, mut size) = (None, None);
+    let (mut viewpoint_name, mut size, mut added_shape_count) = (None, None, 0);
     let mut options = options.iter();
     while let Some(&option) = options.next() {
         let mut value = || options.next().ok_or(format!("{option} needs a value"));
         match option {
             "--from" => viewpoint_name = Some(*value()?),
             "--size" => size = Some(parse_size(value()?)?),
+            "--add-shapes" => added_shape_count = parse_shape_count(value()?)?,
             _ => return Err(format!("Unknown argument: {option}")),
         }
     }
     Ok(BenchOptions {
         viewpoint_name,
         size,
+        added_shape_count,
     })
 }
 
 fn bench(scene_file: &str, options: BenchOptions) -> Result<(), Box<dyn Error>> {
     let start = Instant::now();
-    let scene = world::read_scene(Path::new(scene_file))?;
+    let mut scene = world::read_scene(Path::new(scene_file))?;
     let load_time = start.elapsed();
-    let camera = starting_camera(&scene, options.viewpoint_name)?;
+    let (camera, added_shapes) = set_up_view(
+        &mut scene,
+        options.viewpoint_name,
+        options.added_shape_count,
+    )?;
     warn_about_models(&scene.entities);
     warn_about_debug_build();
     let (width, height) = options
         .size
         .or_else(app::main_display_size)
         .unwrap_or((1280, 720));
-    let (driver, frames) = bench::draw_frames(&scene.entities, &camera, width, height)?;
+    let (driver, frames) =
+        bench::draw_frames(&mut scene.entities, &added_shapes, &camera, width, height)?;
     println!(
         "Drew {} frames of {width}x{height} with {driver}",
         frames.len()
@@ -320,4 +362,22 @@ fn find_viewpoint<'a>(
                 names.join(", ")
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn added_shapes_stay_at_the_first_viewpoint_wherever_you_start() {
+        let start_from = |viewpoint_name| {
+            let mut scene = world::read_scene(Path::new("tests/boxes.json")).unwrap();
+            let (camera, _) = set_up_view(&mut scene, viewpoint_name, 10).unwrap();
+            (camera.position, scene.entities)
+        };
+        let (front, shapes_from_front) = start_from(None);
+        let (above, shapes_from_above) = start_from(Some("above"));
+        assert_ne!(front, above);
+        assert_eq!(shapes_from_front, shapes_from_above);
+    }
 }
