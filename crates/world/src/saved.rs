@@ -100,12 +100,12 @@ pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
             Some("isn't 16 lowercase letters and digits".to_owned())
         } else {
             ids.replace(id)
-                .map(|first| format!("is already used at line {}", line_of(first, json)))
+                .map(|first| format!("is already used at line {}", line_number_of(first, json)))
         };
         if let Some(problem) = problem {
             return Err(format!(
                 "the ID `{id}` at line {} {problem}. Here's a fresh one: {}",
-                line_of(id, json),
+                line_number_of(id, json),
                 fresh_id()?
             )
             .into());
@@ -141,7 +141,7 @@ fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
             Err(format!(
                 "`{}` at line {} needs a size above zero in every direction",
                 entity.name,
-                line_of(entity.id, json)
+                line_number_of(entity.id, json)
             ))
         }
         (Some(SavedShape::Box), Some(size), Some(color), None) => Ok(Appearance::Box {
@@ -152,7 +152,7 @@ fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
         _ => Err(format!(
             "`{}` at line {} needs either a shape with a size and color, or a model alone",
             entity.name,
-            line_of(entity.id, json)
+            line_number_of(entity.id, json)
         )),
     }
 }
@@ -162,7 +162,7 @@ fn quaternion_from_degrees(degrees: [f64; 3]) -> DQuat {
     DQuat::from_euler(EulerRot::YXZ, turn, tilt, roll)
 }
 
-fn line_of(slice_of_json: &str, json: &str) -> usize {
+fn line_number_of(slice_of_json: &str, json: &str) -> usize {
     let start = slice_of_json.as_ptr().addr() - json.as_ptr().addr();
     1 + json[..start].matches('\n').count()
 }

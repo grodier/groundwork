@@ -69,13 +69,13 @@ impl TextRenderer {
     pub fn draw(
         &mut self,
         commands: vk::CommandBuffer,
-        color: vk::Image,
+        color_image: vk::Image,
         color_view: vk::ImageView,
         extent: vk::Extent2D,
     ) -> Result<()> {
         let device = &self.gpu.device;
         let ready_to_draw = [vk::ImageMemoryBarrier2::default()
-            .image(color)
+            .image(color_image)
             .subresource_range(WHOLE_IMAGE)
             .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
             .src_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)

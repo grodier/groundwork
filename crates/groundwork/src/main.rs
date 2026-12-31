@@ -33,20 +33,21 @@ Commands:
                  Draws 10 frames to warm up, then times 300
 
 In the window:
-  Mouse          Look around
+  Mouse          Look around, stopping at straight up and down
   W A S D        Fly forward, left, back, right
   E, Q           Fly up, down
   Shift          Fly at 50 metres a second instead of 5
   Escape         Free the mouse, which is taken as the window opens
   Click          Take the mouse back
-  Cmd+Q          Quit, as the close button does once the mouse is free
+  Cmd+Q          Quit, on a Mac. The close button quits on any computer, once
+                 the mouse is free
 
 Options:
   --from         Viewpoint to start or draw from [default: the scene's first]
   --position     Where to draw from instead of a viewpoint, in metres
   --look-at      The point to look at from --position
   --size         Size to draw in pixels [default: 1280x720 for `picture`, and the
-                 main display's size for `bench`]
+                 main display's size for `bench`, or 1280x720 without a display]
   --add-shapes   Boxes to add for a harder test. Each is a metre wide and moves
                  by itself, in view from the scene's first viewpoint
   -h, --help     Print help
@@ -317,7 +318,10 @@ fn bench(scene_file: &str, options: BenchOptions) -> Result<(), Box<dyn Error>> 
         frames.len()
     );
     print!("{}", bench::table(&frames));
-    println!("Loading the file took {}", bench::milliseconds(load_time));
+    println!(
+        "Loading the file took {}",
+        tools::format_time(Some(load_time))
+    );
     Ok(())
 }
 

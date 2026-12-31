@@ -4,7 +4,7 @@ use std::{
 };
 
 use render::{Camera, PictureDrawTimes, PictureRenderer};
-use tools::AddedShapes;
+use tools::{AddedShapes, format_time};
 use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
@@ -26,7 +26,7 @@ pub fn draw_frames(
 ) -> Result<(String, Vec<TimedFrame>), Box<dyn Error>> {
     let mut renderer = PictureRenderer::new(width, height)?;
     let driver = renderer.driver().to_owned();
-    let draw = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
+    let time_frame = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
         // The shapes move by the same amount however long a frame takes, so that every run draws
         // the same frames.
@@ -44,7 +44,7 @@ pub fn draw_frames(
     };
     let frames = (0..)
         .take(WARM_UP_FRAMES + TIMED_FRAMES)
-        .map(draw)
+        .map(time_frame)
         .collect::<Result<Vec<_>, _>>();
     let mut frames = renderer.close(frames)?;
     Ok((driver, frames.split_off(WARM_UP_FRAMES)))
@@ -55,8 +55,8 @@ pub fn table(frames: &[TimedFrame]) -> String {
     let mut add_row = |label, time_of: fn(&TimedFrame) -> Option<Duration>| {
         let mut times: Vec<_> = frames.iter().filter_map(time_of).collect();
         times.sort();
-        let [median, worst] = [times.get(times.len() / 2), times.last()]
-            .map(|time| time.map_or("n/a".into(), |&time| milliseconds(time)));
+        let [median, worst] =
+            [times.get(times.len() / 2), times.last()].map(|time| format_time(time.copied()));
         table += &format!("{label:<18} {median:>8} {worst:>8}\n");
     };
     add_row("Processor", |frame| Some(frame.processor));
@@ -66,10 +66,6 @@ pub fn table(frames: &[TimedFrame]) -> String {
         Some(frame.processor + frame.submit_to_finished)
     });
     table
-}
-
-pub fn milliseconds(time: Duration) -> String {
-    format!("{:.1} ms", time.as_secs_f64() * 1000.0)
 }
 
 #[cfg(test)]

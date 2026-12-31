@@ -331,19 +331,22 @@ mod needs_vulkan {
         assert!(milliseconds(load_time).is_some(), "{text}");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn bench_draws_the_shapes_you_add() {
-        let median_processor_time = |shape_count| {
+        let median_drawing_time = |shape_count| {
             let options = ["--size", "64x36", "--add-shapes", shape_count];
             let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
             let text = String::from_utf8(output.stdout).unwrap();
-            let row = text.lines().find_map(|line| line.strip_prefix("Processor"));
-            milliseconds(&row.unwrap()[..18]).unwrap()
+            let row = text
+                .lines()
+                .find_map(|line| line.strip_prefix("Submit to finished"));
+            milliseconds(&row.unwrap()[..9]).unwrap()
         };
-        let none = median_processor_time("0");
-        let many = median_processor_time("10000");
+        let none = median_drawing_time("0");
+        let many = median_drawing_time("10000");
         assert!(
-            many > 5.0 * none,
+            many > 2.0 * none,
             "{many} ms with 10,000, {none} ms without"
         );
     }

@@ -42,7 +42,7 @@ struct Swapchain {
 struct WindowImage {
     handle: vk::Image,
     view: vk::ImageView,
-    drawn: vk::Semaphore,
+    drawn_semaphore: vk::Semaphore,
 }
 
 pub struct WindowDrawTimes {
@@ -58,11 +58,11 @@ pub struct WindowDrawTimes {
 #[derive(Default)]
 struct FrameSlot {
     commands: vk::CommandBuffer,
-    image_free: vk::Semaphore,
-    finished: vk::Fence,
+    image_free_semaphore: vk::Semaphore,
+    finished_fence: vk::Fence,
     frame: Option<PreparedFrame>,
     timer: Option<GraphicsTimer>,
-    handing_over: Option<Instant>,
+    before_submit: Option<Instant>,
 }
 
 impl WindowRenderer {
@@ -119,11 +119,11 @@ impl WindowRenderer {
             slot.commands = renderer.gpu.allocate_command_buffer()?;
             slot.timer = GraphicsTimer::new(&renderer.gpu)?;
             unsafe {
-                slot.image_free = renderer
+                slot.image_free_semaphore = renderer
                     .gpu
                     .device
                     .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?;
-                slot.finished = renderer.gpu.device.create_fence(
+                slot.finished_fence = renderer.gpu.device.create_fence(
                     &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
                     None,
                 )?;
@@ -196,7 +196,7 @@ impl WindowRenderer {
         let graphics;
         unsafe {
             count_wait(&mut waited, || {
-                device.wait_for_fences(&[slot.finished], true, u64::MAX)
+                device.wait_for_fences(&[slot.finished_fence], true, u64::MAX)
             })?;
 
             const A_TENTH_OF_A_SECOND: u64 = 100_000_000;
@@ -204,7 +204,7 @@ impl WindowRenderer {
                 swapchain.loader.acquire_next_image(
                     swapchain.handle,
                     A_TENTH_OF_A_SECOND,
-                    slot.image_free,
+                    slot.image_free_semaphore,
                     vk::Fence::null(),
                 )
             });
@@ -217,12 +217,12 @@ impl WindowRenderer {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error.into()),
             };
-            graphics = match (&slot.timer, slot.handing_over) {
+            graphics = match (&slot.timer, slot.before_submit) {
                 // After a long gap, such as a minimised window, the slot holds a time from before it.
-                (Some(timer), Some(handing_over))
-                    if handing_over.elapsed() < Duration::from_secs(1) =>
+                (Some(timer), Some(before_submit))
+                    if before_submit.elapsed() < Duration::from_secs(1) =>
                 {
-                    timer.read(handing_over.elapsed())?
+                    timer.read(before_submit.elapsed())?
                 }
                 _ => None,
             };
@@ -273,27 +273,27 @@ impl WindowRenderer {
             }
             device.end_command_buffer(slot.commands)?;
 
-            device.reset_fences(&[slot.finished])?;
-            slot.handing_over = Some(Instant::now());
+            device.reset_fences(&[slot.finished_fence])?;
+            slot.before_submit = Some(Instant::now());
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
                     .wait_semaphore_infos(&[vk::SemaphoreSubmitInfo::default()
-                        .semaphore(slot.image_free)
+                        .semaphore(slot.image_free_semaphore)
                         .stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)])
                     .command_buffer_infos(&[
                         vk::CommandBufferSubmitInfo::default().command_buffer(slot.commands)
                     ])
                     .signal_semaphore_infos(&[vk::SemaphoreSubmitInfo::default()
-                        .semaphore(image.drawn)
+                        .semaphore(image.drawn_semaphore)
                         .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)])],
-                slot.finished,
+                slot.finished_fence,
             )?;
             let shown = count_wait(&mut waited, || {
                 swapchain.loader.queue_present(
                     self.gpu.queue,
                     &vk::PresentInfoKHR::default()
-                        .wait_semaphores(&[image.drawn])
+                        .wait_semaphores(&[image.drawn_semaphore])
                         .swapchains(&[swapchain.handle])
                         .image_indices(&[index]),
                 )
@@ -355,7 +355,7 @@ impl WindowRenderer {
                         self.format.format,
                         vk::ImageAspectFlags::COLOR,
                     )?,
-                    drawn: self
+                    drawn_semaphore: self
                         .gpu
                         .device
                         .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?,
@@ -380,7 +380,9 @@ impl Drop for Swapchain {
             let _ = self.gpu.device.device_wait_idle();
             for image in &self.images {
                 self.gpu.device.destroy_image_view(image.view, None);
-                self.gpu.device.destroy_semaphore(image.drawn, None);
+                self.gpu
+                    .device
+                    .destroy_semaphore(image.drawn_semaphore, None);
             }
             self.loader.destroy_swapchain(self.handle, None);
         }
@@ -392,8 +394,10 @@ impl Drop for WindowRenderer {
         self.swapchain = None;
         for slot in &self.frame_slots {
             unsafe {
-                self.gpu.device.destroy_semaphore(slot.image_free, None);
-                self.gpu.device.destroy_fence(slot.finished, None);
+                self.gpu
+                    .device
+                    .destroy_semaphore(slot.image_free_semaphore, None);
+                self.gpu.device.destroy_fence(slot.finished_fence, None);
             }
         }
     }
