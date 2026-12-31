@@ -211,9 +211,9 @@ impl WindowRenderer {
                 camera,
                 swapchain.extent,
             )?;
-            if let Some(image) = self.text_renderer.new_font_image.take() {
+            if let Some(font_image) = self.text_renderer.new_font_image.take() {
                 count_wait(&mut waited, || device.queue_wait_idle(self.gpu.queue))?;
-                self.text_renderer.upload_font_image(image)?;
+                self.text_renderer.upload_font_image(font_image)?;
             }
 
             device.begin_command_buffer(
@@ -337,8 +337,7 @@ impl WindowRenderer {
     }
 }
 
-/// Finish waiting here before work that would wait by itself, or that work can't be told from the
-/// wait.
+/// Wait here before calling anything that waits by itself. Otherwise its work counts as waiting.
 fn count_wait<T>(waited: &mut Duration, wait: impl FnOnce() -> T) -> T {
     let started = Instant::now();
     let result = wait();

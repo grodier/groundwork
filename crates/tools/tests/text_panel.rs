@@ -11,11 +11,11 @@ fn lays_out_again_only_when_the_text_or_pixel_density_changes() {
 }
 
 #[test]
-fn a_new_letter_comes_with_a_new_font_image() {
+fn a_new_letter_comes_with_the_whole_font_image() {
     let mut panel = TextPanel::default();
-    for new_letter in ["0", "1"] {
-        let laid_out = panel.lay_out(new_letter, 1.0).unwrap();
-        assert!(laid_out.new_font_image.is_some());
-    }
-    assert!(panel.lay_out("0", 1.0).unwrap().new_font_image.is_none());
+    let mut new_font_image = |text| panel.lay_out(text, 1.0).unwrap().new_font_image;
+    let first = new_font_image("0").unwrap();
+    let second = new_font_image("1").unwrap();
+    assert_eq!(first.size, second.size);
+    assert!(new_font_image("0").is_none());
 }
