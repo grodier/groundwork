@@ -50,8 +50,8 @@ pub struct WindowDrawTimes {
     /// to copy a new font image.
     pub waited: Duration,
     /// By the graphics chip's own clock, for an earlier frame, as this one isn't finished yet.
-    /// Leaves out waiting for the screen and for the frame before. `None` if there's no
-    /// earlier frame yet, or it gave no usable time.
+    /// Leaves out waiting for the screen and for the frame before. `None` if there's no recent
+    /// usable time.
     pub graphics: Option<Duration>,
 }
 

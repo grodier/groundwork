@@ -129,6 +129,7 @@ Whole frame          1.8 ms   1.8 ms
 "
         );
     }
+
     mod needs_vulkan {
         use glam::DVec3;
         use world::Viewpoint;

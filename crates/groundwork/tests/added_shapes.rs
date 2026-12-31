@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{f64::consts::SQRT_2, time::Duration};
 
 use glam::{DQuat, DVec3, Vec3Swizzles, dvec3};
 use render::{Camera, VERTICAL_FIELD_OF_VIEW_RADIANS, draw_picture};
@@ -68,7 +68,8 @@ fn every_shape_stays_in_view_and_above_ground_from_any_viewpoint_with_room() {
     }
 }
 
-/// Shapes that overlap hide each other, which makes them easier to draw.
+/// Shapes that overlap hide each other, which makes them easier to draw. Turned boxes can touch at
+/// their corners until their middles are √2 metres apart.
 #[test]
 fn no_two_of_10_000_shapes_overlap_as_they_move() {
     let (mut entities, shapes) = add_shapes(10_000, dvec3(3.0, 4.0, 11.0), DVec3::Y);
@@ -79,11 +80,11 @@ fn no_two_of_10_000_shapes_overlap_as_they_move() {
         for (index, a) in positions.iter().enumerate() {
             for b in positions[index + 1..]
                 .iter()
-                .take_while(|b| b.x - a.x < 1.0)
+                .take_while(|b| b.x - a.x < SQRT_2)
             {
                 let apart = b - a;
                 assert!(
-                    apart.xz().length() >= 1.0 || apart.y.abs() >= 1.0,
+                    apart.xz().length() >= SQRT_2 || apart.y.abs() >= 1.0,
                     "{a} and {b} overlap after {seconds} seconds"
                 );
             }
