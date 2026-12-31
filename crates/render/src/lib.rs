@@ -1,4 +1,3 @@
-mod bench;
 mod gpu;
 mod graphics_timer;
 mod picture;
@@ -9,9 +8,8 @@ use std::error::Error;
 
 use ash::vk;
 
-pub use bench::{BenchRenderer, FrameTimes};
 pub use gpu::{VULKAN_LIBRARY, check_vulkan};
-pub use picture::{Picture, draw_picture};
+pub use picture::{DrawTimes, Picture, PictureRenderer, draw_picture};
 pub use scene::Camera;
 pub use window::WindowRenderer;
 

@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use render::{BenchRenderer, Camera, FrameTimes};
+use render::{Camera, DrawTimes, PictureRenderer};
 use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
@@ -15,18 +15,17 @@ pub struct TimedFrame {
     submit_to_finished: Duration,
 }
 
-/// Returns the name of the graphics driver and the times of each frame.
 pub fn draw_frames(
     entities: &[Entity],
     camera: &Camera,
     width: u32,
     height: u32,
 ) -> Result<(String, Vec<TimedFrame>), Box<dyn Error>> {
-    let mut renderer = BenchRenderer::new(width, height)?;
+    let mut renderer = PictureRenderer::new(width, height)?;
     let driver = renderer.driver().to_owned();
     let mut draw = || -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
-        let FrameTimes {
+        let DrawTimes {
             waited,
             graphics,
             submit_to_finished,
@@ -47,17 +46,16 @@ pub fn draw_frames(
 pub fn table(frames: &[TimedFrame]) -> String {
     let mut table = format!("{:<18} {:>8} {:>8}\n", "", "median", "worst");
     let mut add_row = |label, time_of: fn(&TimedFrame) -> Option<Duration>| {
-        // A missing time sorts below the rest, so the worst is still the worst that was measured.
-        let mut times: Vec<_> = frames.iter().map(time_of).collect();
+        let mut times: Vec<_> = frames.iter().filter_map(time_of).collect();
         times.sort();
-        let [median, worst] = [times.len() / 2, times.len() - 1]
-            .map(|index| times[index].map_or("n/a".into(), milliseconds));
+        let [median, worst] = [times.get(times.len() / 2), times.last()]
+            .map(|time| time.map_or("n/a".into(), |&time| milliseconds(time)));
         table += &format!("{label:<18} {median:>8} {worst:>8}\n");
     };
     add_row("Processor", |frame| Some(frame.processor));
     add_row("Graphics", |frame| {
-        // The graphics chip can't have worked for longer than we waited for it, so its clock was
-        // wrong.
+        // The graphics chip works only between submit and finished, so a longer time means its clock
+        // was wrong.
         frame
             .graphics
             .filter(|&graphics| graphics <= frame.submit_to_finished)
@@ -99,6 +97,21 @@ Processor            0.3 ms   0.5 ms
 Graphics             1.2 ms   1.4 ms
 Submit to finished   1.5 ms   1.9 ms
 Whole frame          2.0 ms   2.2 ms
+"
+        );
+    }
+
+    #[test]
+    fn takes_the_median_of_the_graphics_times_it_has() {
+        let frames =
+            [None, None, Some(1000), Some(1200), Some(1400)].map(|time| frame(300, time, 1500));
+        assert_eq!(
+            table(&frames),
+            "                     median    worst
+Processor            0.3 ms   0.3 ms
+Graphics             1.2 ms   1.4 ms
+Submit to finished   1.5 ms   1.5 ms
+Whole frame          1.8 ms   1.8 ms
 "
         );
     }

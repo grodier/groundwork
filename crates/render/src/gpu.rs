@@ -15,7 +15,6 @@ pub const VULKAN_LIBRARY: &str = if cfg!(target_os = "macos") {
 } else {
     "libvulkan.so.1"
 };
-pub const PICTURE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 const NO_DRIVER: &str = if cfg!(target_os = "macos") {
     "The KosmicKrisp graphics driver is missing. It needs an Apple chip and macOS 26 or later. \
      Run ./setup.sh to fix this."
@@ -276,7 +275,6 @@ impl Gpu {
         .limits
     }
 
-    /// 0 if the graphics chip can't record when it did something.
     pub fn timestamp_valid_bits(&self) -> u32 {
         let families = unsafe {
             self.vulkan
@@ -284,25 +282,6 @@ impl Gpu {
                 .get_physical_device_queue_family_properties(self.physical)
         };
         families[self.queue_family as usize].timestamp_valid_bits
-    }
-
-    pub fn create_picture_image(self: &Rc<Self>, extent: vk::Extent2D) -> Result<Image> {
-        let vk::Extent2D { width, height } = extent;
-        let sides = 1..=self.limits().max_image_dimension2_d;
-        if !sides.contains(&width) || !sides.contains(&height) {
-            return Err(format!(
-                "A picture can't be {width}x{height}. {} draws 1 to {} pixels each way.",
-                self.driver,
-                sides.end()
-            )
-            .into());
-        }
-        self.create_image(
-            extent,
-            PICTURE_FORMAT,
-            vk::ImageAspectFlags::COLOR,
-            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
-        )
     }
 
     pub fn create_image(
