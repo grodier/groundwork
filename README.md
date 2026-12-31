@@ -15,6 +15,8 @@ cargo run --release -p groundwork -- bench crates/groundwork/tests/boxes.json
 
 `open` lets you fly around a saved scene in a window. `picture` draws the scene once, saves the picture and quits. `bench` draws it 300 times without a window, at your main display's full size in pixels, and prints how long the frames took. All three start at the scene's first viewpoint, or at the one you name with `--from`.
 
+To make drawing harder, give `open` or `bench` `--add-shapes 10000`. It adds that many boxes a metre wide, each bobbing and turning by itself. All of them are in view from the scene's first viewpoint, whichever one you start at, if the picture is 4:3 or wider.
+
 | Control | Does |
 |---|---|
 | Mouse | Looks around |
@@ -25,7 +27,7 @@ cargo run --release -p groundwork -- bench crates/groundwork/tests/boxes.json
 | Click | Takes the mouse back |
 | Cmd+Q, or the close button | Quits |
 
-The window's top left shows how long the processor worked on the latest frame, and the worst in the last second. Waiting for the graphics chip or the screen doesn't count, nor does fetching mouse and key events from the system.
+The window's top left shows how long the processor and the graphics chip each worked on the latest frame they finished, and the worst in the last second. Waiting for each other or the screen doesn't count, nor does fetching mouse and key events from the system.
 
 The window opens with the mouse taken, so press Escape before you use the close button.
 
@@ -33,9 +35,9 @@ The window opens with the mouse taken, so press Escape before you use the close 
 
 | Time | Covers |
 |---|---|
-| Processor | Our work on a frame, until the graphics chip has it |
+| Processor | Our work on a frame, including moving the added shapes, until the graphics chip has it |
 | Graphics | The graphics chip's work, by its own clock |
 | Submit to finished | From handing the frame over until we see the chip has finished |
 | Whole frame | Processor plus submit to finished |
 
-If the driver can't time the graphics chip, Graphics shows "n/a". Without `--release`, every time is too high.
+If the driver can't time the graphics chip, Graphics shows "n/a", in the window too. Without `--release`, every time is too high.

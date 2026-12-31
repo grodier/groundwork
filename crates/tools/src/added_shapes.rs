@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{f64::consts::TAU, time::Duration};
 
 use glam::{DQuat, DVec3};
 use world::{Appearance, Entity, Viewpoint};
@@ -9,7 +9,7 @@ const BOB_METRES: f64 = 0.5;
 /// √(0.5² + 0.5² + 1²) metres away.
 const REACH_METRES: f64 = 1.25;
 const NEAREST_METRES: f64 = 10.0;
-const DEPTH_METRES_PER_SHAPE_ALONG_IT: f64 = 7.0;
+const SPACING_METRES: f64 = 7.0;
 const WIDTH_TO_HEIGHT: f64 = 4.0 / 3.0;
 
 /// Boxes that bob and turn, added to a scene to make it harder to draw.
@@ -25,8 +25,9 @@ struct Motion {
 
 impl AddedShapes {
     /// Puts the shapes at the end of `entities`, the same ones every time. All of them stay in view
-    /// from the viewpoint if the picture is at least 4:3, and above both the viewpoint's feet and
-    /// what it looks at if there's room in view.
+    /// from the viewpoint if the picture is 4:3 or wider. No scene says where its ground is, so they
+    /// stay above the viewpoint or what it looks at, whichever is lower. A viewpoint too low to have
+    /// room for that in view gets them below it too.
     pub fn add_to(
         entities: &mut Vec<Entity>,
         count: u32,
@@ -36,7 +37,7 @@ impl AddedShapes {
         let cloud = Cloud::new(count, viewpoint, vertical_field_of_view);
         let motions = (1..=count)
             .map(|number| {
-                // The square roots of different primes never fall into step.
+                // Square roots of different primes never fall into step.
                 let scattered = |prime: f64| (f64::from(number) * prime.sqrt()).fract();
                 let color_part = |prime| (80.0 + 175.0 * scattered(prime)) as u8;
                 entities.push(Entity {
@@ -51,7 +52,7 @@ impl AddedShapes {
                 });
                 Motion {
                     centre: cloud.point([2.0, 3.0, 5.0].map(scattered)),
-                    starting_angle: scattered(7.0) * std::f64::consts::TAU,
+                    starting_angle: scattered(7.0) * TAU,
                     radians_per_second: 0.5 + 1.5 * scattered(19.0),
                 }
             })
@@ -100,8 +101,7 @@ impl Cloud {
         let tip = position + forward * REACH_METRES / (vertical_field_of_view / 2.0).sin();
         let lowest_height = position.y.min(look_at.y) + REACH_METRES;
         let mut nearest = NEAREST_METRES;
-        let mut farthest =
-            NEAREST_METRES + DEPTH_METRES_PER_SHAPE_ALONG_IT * f64::from(count).cbrt();
+        let mut farthest = NEAREST_METRES + SPACING_METRES * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;
         let view_ends_at_ground = (lowest_height - tip.y) / climb_along_top_edge;
         if climb_along_top_edge < 0.0 && view_ends_at_ground > 0.0 {

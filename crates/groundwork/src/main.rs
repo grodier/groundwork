@@ -47,8 +47,8 @@ Options:
   --look-at      The point to look at from --position
   --size         Size to draw in pixels [default: 1280x720 for `picture`, and the
                  main display's size for `bench`]
-  --add-shapes   Boxes to add for a harder test. Each is a metre wide and moves by
-                 itself, in view from the scene's first viewpoint
+  --add-shapes   Boxes to add for a harder test. Each is a metre wide and moves
+                 by itself, in view from the scene's first viewpoint
   -h, --help     Print help
   -V, --version  Print version";
 
