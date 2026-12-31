@@ -144,6 +144,7 @@ impl Drop for Surface {
 pub struct Gpu {
     vulkan: Rc<Vulkan>,
     pub physical: vk::PhysicalDevice,
+    queue_family: u32,
     pub device: ash::Device,
     pub queue: vk::Queue,
     command_pool: vk::CommandPool,
@@ -181,6 +182,7 @@ impl Gpu {
             let mut gpu = Self {
                 vulkan,
                 physical,
+                queue_family,
                 queue: device.get_device_queue(queue_family, 0),
                 device,
                 command_pool: vk::CommandPool::null(),
@@ -264,14 +266,22 @@ unsafe extern "system" fn keep_message(
 }
 
 impl Gpu {
-    pub fn max_image_side(&self) -> u32 {
+    pub fn limits(&self) -> vk::PhysicalDeviceLimits {
         unsafe {
             self.vulkan
                 .instance
                 .get_physical_device_properties(self.physical)
         }
         .limits
-        .max_image_dimension2_d
+    }
+
+    pub fn timestamp_valid_bits(&self) -> u32 {
+        let families = unsafe {
+            self.vulkan
+                .instance
+                .get_physical_device_queue_family_properties(self.physical)
+        };
+        families[self.queue_family as usize].timestamp_valid_bits
     }
 
     pub fn create_image(

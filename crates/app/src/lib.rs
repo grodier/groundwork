@@ -54,6 +54,17 @@ pub fn run(entities: &[Entity], start: Camera) -> Result<(), Box<dyn Error>> {
     renderer.close(result)
 }
 
+/// The width and height of the main display in pixels. `None` without a display.
+pub fn main_display_size() -> Option<(u32, u32)> {
+    // Otherwise the Mac shows an icon in the Dock and may take the keyboard from the terminal.
+    hint::set("SDL_MAC_BACKGROUND_APP", "1");
+    let video = sdl3::init().ok()?.video().ok()?;
+    let mode = video.get_primary_display().ok()?.get_mode().ok()?;
+    // SDL gives a Mac's width and height in points, and a Retina display has 2 pixels to a point.
+    let pixels = |length: i32| (length as f32 * mode.pixel_density).round() as u32;
+    Some((pixels(mode.w), pixels(mode.h)))
+}
+
 fn fly_until_closed(
     sdl: &Sdl,
     window: &Window,
