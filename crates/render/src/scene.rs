@@ -234,24 +234,26 @@ impl SceneRenderer {
         camera: &Camera,
         extent: vk::Extent2D,
     ) -> Result<PreparedFrame> {
-        let boxes: Vec<DrawnEntity> = entities
-            .iter()
-            .filter_map(|entity| match entity.appearance {
-                Appearance::Box {
-                    size,
-                    srgb_color: [red, green, blue],
-                } => {
-                    debug_assert!(entity.rotation.is_normalized(), "{entity:?}");
-                    Some(DrawnEntity {
-                        position_from_camera: (entity.position - camera.position).as_vec3(),
-                        rotation: entity.rotation.as_quat(),
-                        size: size.as_vec3(),
-                        srgb_color: [red, green, blue, 255],
-                    })
-                }
-                Appearance::Model { .. } => None,
-            })
-            .collect();
+        let mut boxes = Vec::with_capacity(entities.len());
+        boxes.extend(
+            entities
+                .iter()
+                .filter_map(|entity| match entity.appearance {
+                    Appearance::Box {
+                        size,
+                        srgb_color: [red, green, blue],
+                    } => {
+                        debug_assert!(entity.rotation.is_normalized(), "{entity:?}");
+                        Some(DrawnEntity {
+                            position_from_camera: (entity.position - camera.position).as_vec3(),
+                            rotation: entity.rotation.as_quat(),
+                            size: size.as_vec3(),
+                            srgb_color: [red, green, blue, 255],
+                        })
+                    }
+                    Appearance::Model { .. } => None,
+                }),
+        );
         let buffer = match finished {
             Some(mut frame) if size_of_val(&boxes[..]) <= frame.boxes.byte_count => {
                 frame.boxes.write(&boxes);
