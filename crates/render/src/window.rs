@@ -50,7 +50,8 @@ pub struct WindowDrawTimes {
     /// to copy a new font image.
     pub waited: Duration,
     /// By the graphics chip's own clock, for an earlier frame, as this one isn't finished yet.
-    /// Leaves out waiting for the screen and for the frame before. `None` if it gave no usable time.
+    /// Leaves out waiting for the screen and for the frame before. `None` if there's no
+    /// earlier frame yet, or it gave no usable time.
     pub graphics: Option<Duration>,
 }
 
@@ -61,7 +62,7 @@ struct FrameSlot {
     finished: vk::Fence,
     frame: Option<PreparedFrame>,
     timer: Option<GraphicsTimer>,
-    handed_over: Option<Instant>,
+    handing_over: Option<Instant>,
 }
 
 impl WindowRenderer {
@@ -216,8 +217,13 @@ impl WindowRenderer {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error.into()),
             };
-            graphics = match (&slot.timer, slot.handed_over) {
-                (Some(timer), Some(handed_over)) => timer.read(handed_over.elapsed())?,
+            graphics = match (&slot.timer, slot.handing_over) {
+                // After a long gap, such as a minimised window, the last times are old news.
+                (Some(timer), Some(handing_over))
+                    if handing_over.elapsed() < Duration::from_secs(1) =>
+                {
+                    timer.read(handing_over.elapsed())?
+                }
                 _ => None,
             };
             let image = &swapchain.images[index as usize];
@@ -268,7 +274,7 @@ impl WindowRenderer {
             device.end_command_buffer(slot.commands)?;
 
             device.reset_fences(&[slot.finished])?;
-            slot.handed_over = Some(Instant::now());
+            slot.handing_over = Some(Instant::now());
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()

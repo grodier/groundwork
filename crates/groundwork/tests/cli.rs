@@ -292,16 +292,16 @@ mod needs_vulkan {
         );
     }
 
+    fn milliseconds(time: &str) -> Option<f64> {
+        time.trim().strip_suffix(" ms")?.parse().ok()
+    }
+
     #[test]
     fn bench_prints_how_long_the_frames_and_the_file_took() {
-        let options = ["--from", "above", "--size", "64x36", "--add-shapes", "100"];
+        let options = ["--from", "above", "--size", "64x36"];
         let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
         assert!(output.status.success(), "{output:?}");
         let text = String::from_utf8(output.stdout).unwrap();
-        let milliseconds = |time: &str| {
-            let number = time.trim().strip_suffix(" ms")?;
-            number.parse::<f64>().ok()
-        };
         let lines: Vec<&str> = text.lines().collect();
         let [first, header, rows @ .., last] = &lines[..] else {
             panic!("{text}");
@@ -329,6 +329,24 @@ mod needs_vulkan {
         );
         let load_time = last.strip_prefix("Loading the file took ").unwrap();
         assert!(milliseconds(load_time).is_some(), "{text}");
+    }
+
+    #[test]
+    fn bench_draws_the_shapes_you_add() {
+        let median_whole_frame = |shape_count| {
+            let options = ["--size", "64x36", "--add-shapes", shape_count];
+            let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
+            let text = String::from_utf8(output.stdout).unwrap();
+            let row = text
+                .lines()
+                .find_map(|line| line.strip_prefix("Whole frame"));
+            milliseconds(&row.unwrap()[..16]).unwrap()
+        };
+        let (none, many) = (median_whole_frame("0"), median_whole_frame("10000"));
+        assert!(
+            many >= 3.0 * none,
+            "{many} ms with 10,000, {none} ms without"
+        );
     }
 
     #[test]

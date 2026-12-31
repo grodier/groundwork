@@ -9,7 +9,6 @@ const BOB_METRES: f64 = 0.5;
 /// √(0.5² + 0.5² + 1²) metres away.
 const REACH_METRES: f64 = 1.25;
 const NEAREST_METRES: f64 = 10.0;
-const SPACING_METRES: f64 = 7.0;
 const WIDTH_TO_HEIGHT: f64 = 4.0 / 3.0;
 
 /// Boxes that bob and turn, added to a scene to make it harder to draw.
@@ -24,20 +23,21 @@ struct Motion {
 }
 
 impl AddedShapes {
-    /// Puts the shapes at the end of `entities`, the same ones every time. All of them stay in view
-    /// from the viewpoint if the picture is 4:3 or wider. No scene says where its ground is, so they
-    /// stay above the viewpoint or what it looks at, whichever is lower. A viewpoint too low to have
-    /// room for that in view gets them below it too.
+    /// Puts the shapes at the end of `entities`. The same arguments always give the same shapes. All
+    /// stay in view from the viewpoint if the picture is 4:3 or wider. No scene says where its
+    /// ground is, so they stay above the viewpoint or what it looks at, whichever is lower, unless
+    /// that leaves no room in view.
     pub fn add_to(
         entities: &mut Vec<Entity>,
         count: u32,
         viewpoint: &Viewpoint,
-        vertical_field_of_view: f64,
+        vertical_field_of_view_radians: f64,
     ) -> Self {
-        let cloud = Cloud::new(count, viewpoint, vertical_field_of_view);
+        let cloud = Cloud::new(count, viewpoint, vertical_field_of_view_radians);
         let motions = (1..=count)
             .map(|number| {
-                // Square roots of different primes never fall into step.
+                // Some sets of primes nearly line up again after a while. With 2, 3 and 5, thousands
+                // of 10,000 shapes would overlap.
                 let scattered = |prime: f64| (f64::from(number) * prime.sqrt()).fract();
                 let color_part = |prime| (80.0 + 175.0 * scattered(prime)) as u8;
                 entities.push(Entity {
@@ -51,8 +51,8 @@ impl AddedShapes {
                     rotation: DQuat::IDENTITY,
                 });
                 Motion {
-                    centre: cloud.point([2.0, 3.0, 5.0].map(scattered)),
-                    starting_angle: scattered(7.0) * TAU,
+                    centre: cloud.point([2.0, 3.0, 23.0].map(scattered)),
+                    starting_angle: scattered(5.0) * TAU,
                     radians_per_second: 0.5 + 1.5 * scattered(19.0),
                 }
             })
@@ -88,20 +88,20 @@ struct Cloud {
 }
 
 impl Cloud {
-    fn new(count: u32, viewpoint: &Viewpoint, vertical_field_of_view: f64) -> Self {
+    fn new(count: u32, viewpoint: &Viewpoint, vertical_field_of_view_radians: f64) -> Self {
         let Viewpoint {
             position, look_at, ..
         } = *viewpoint;
         let forward = (look_at - position).normalize_or(DVec3::NEG_Z);
         let right = forward.cross(DVec3::Y).normalize_or(DVec3::X);
-        let half_height = (vertical_field_of_view / 2.0).tan();
+        let half_height = (vertical_field_of_view_radians / 2.0).tan();
         let to_top_edge = right.cross(forward) * half_height;
 
         // Moving the pyramid in by this much leaves room for a shape on every side.
-        let tip = position + forward * REACH_METRES / (vertical_field_of_view / 2.0).sin();
+        let tip = position + forward * REACH_METRES / (vertical_field_of_view_radians / 2.0).sin();
         let lowest_height = position.y.min(look_at.y) + REACH_METRES;
         let mut nearest = NEAREST_METRES;
-        let mut farthest = NEAREST_METRES + SPACING_METRES * f64::from(count).cbrt();
+        let mut farthest = NEAREST_METRES + 7.0 * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;
         let view_ends_at_ground = (lowest_height - tip.y) / climb_along_top_edge;
         if climb_along_top_edge < 0.0 && view_ends_at_ground > 0.0 {
@@ -119,7 +119,6 @@ impl Cloud {
         }
     }
 
-    /// Spreads points evenly if each of the numbers is spread evenly from 0 to 1.
     fn point(&self, [across, up, along]: [f64; 3]) -> DVec3 {
         let between = |from: f64, to: f64, part: f64| from + (to - from) * part;
         let distance = between(self.nearest.powi(3), self.farthest.powi(3), along).cbrt();

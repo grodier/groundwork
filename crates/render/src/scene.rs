@@ -11,8 +11,7 @@ use crate::{
 
 const SKY_LINEAR: [f32; 4] = [0.2423, 0.6172, 0.8308, 1.0];
 const DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
-/// In radians.
-pub const VERTICAL_FIELD_OF_VIEW: f32 = FRAC_PI_3;
+pub const VERTICAL_FIELD_OF_VIEW_RADIANS: f32 = FRAC_PI_3;
 const NEAREST_METRES: f32 = 0.05;
 
 pub struct Camera {
@@ -237,26 +236,24 @@ impl SceneRenderer {
         camera: &Camera,
         extent: vk::Extent2D,
     ) -> Result<PreparedFrame> {
-        let mut boxes = Vec::with_capacity(entities.len());
-        boxes.extend(
-            entities
-                .iter()
-                .filter_map(|entity| match entity.appearance {
-                    Appearance::Box {
-                        size,
-                        srgb_color: [red, green, blue],
-                    } => {
-                        debug_assert!(entity.rotation.is_normalized(), "{entity:?}");
-                        Some(DrawnEntity {
-                            position_from_camera: (entity.position - camera.position).as_vec3(),
-                            rotation: entity.rotation.as_quat(),
-                            size: size.as_vec3(),
-                            srgb_color: [red, green, blue, 255],
-                        })
-                    }
-                    Appearance::Model { .. } => None,
-                }),
-        );
+        let boxes: Vec<DrawnEntity> = entities
+            .iter()
+            .filter_map(|entity| match entity.appearance {
+                Appearance::Box {
+                    size,
+                    srgb_color: [red, green, blue],
+                } => {
+                    debug_assert!(entity.rotation.is_normalized(), "{entity:?}");
+                    Some(DrawnEntity {
+                        position_from_camera: (entity.position - camera.position).as_vec3(),
+                        rotation: entity.rotation.as_quat(),
+                        size: size.as_vec3(),
+                        srgb_color: [red, green, blue, 255],
+                    })
+                }
+                Appearance::Model { .. } => None,
+            })
+            .collect();
         let buffer = match finished {
             Some(mut frame) if size_of_val(&boxes[..]) <= frame.boxes.byte_count => {
                 frame.boxes.write(&boxes);
@@ -397,8 +394,11 @@ impl Drop for SceneRenderer {
 
 fn clip_from_camera_relative(camera: &Camera, extent: vk::Extent2D) -> Mat4 {
     let aspect_ratio = extent.width as f32 / extent.height as f32;
-    proj::vulkan::perspective_infinite_reverse(VERTICAL_FIELD_OF_VIEW, aspect_ratio, NEAREST_METRES)
-        * Mat4::from_quat(camera.rotation().inverse().as_quat())
+    proj::vulkan::perspective_infinite_reverse(
+        VERTICAL_FIELD_OF_VIEW_RADIANS,
+        aspect_ratio,
+        NEAREST_METRES,
+    ) * Mat4::from_quat(camera.rotation().inverse().as_quat())
 }
 
 fn one_metre_box_standing_on_origin() -> (Vec<Corner>, Vec<u32>) {

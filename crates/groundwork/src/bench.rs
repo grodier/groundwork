@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use render::{Camera, DrawTimes, PictureRenderer};
+use render::{Camera, PictureDrawTimes, PictureRenderer};
 use tools::AddedShapes;
 use world::Entity;
 
@@ -31,7 +31,7 @@ pub fn draw_frames(
         // The shapes move by the same amount however long a frame takes, so that every run draws
         // the same frames.
         added_shapes.move_to(BETWEEN_FRAMES * frame_number, entities);
-        let DrawTimes {
+        let PictureDrawTimes {
             waited,
             graphics,
             submit_to_finished,
@@ -128,5 +128,26 @@ Submit to finished   1.5 ms   1.5 ms
 Whole frame          1.8 ms   1.8 ms
 "
         );
+    }
+    mod needs_vulkan {
+        use glam::DVec3;
+        use world::Viewpoint;
+
+        use super::*;
+
+        #[test]
+        fn the_added_shapes_move() {
+            let viewpoint = Viewpoint {
+                name: "front".into(),
+                position: DVec3::Z,
+                look_at: DVec3::ZERO,
+            };
+            let mut entities = vec![];
+            let shapes = AddedShapes::add_to(&mut entities, 1, &viewpoint, 1.0);
+            let start = entities[0].position;
+            let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at).unwrap();
+            draw_frames(&mut entities, &shapes, &camera, 8, 8).unwrap();
+            assert_ne!(entities[0].position, start);
+        }
     }
 }

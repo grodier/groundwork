@@ -19,7 +19,6 @@ const WHITE: [u8; 3] = [255, 255, 255];
 /// Wide enough for times up to 999.9 ms.
 const FRAME_TIMES_COLUMNS: Range<usize> = 8..305;
 const FRAME_TIMES_ROWS: Range<usize> = 8..50;
-const FRAME_TIMES_LINES: [Range<usize>; 2] = [14..29, 29..44];
 
 struct Desktop {
     display: String,
@@ -131,6 +130,19 @@ impl Desktop {
     }
 
     #[track_caller]
+    fn wait_for_changes(&self, count: usize, view: impl Fn(&Screen) -> Vec<[u8; 3]>) {
+        let mut last = view(&self.screen());
+        for change in 1..=count {
+            self.wait_until(&format!("change {change} of {count}"), |screen| {
+                let view = view(screen);
+                let has_changed = view != last;
+                last = view;
+                has_changed
+            });
+        }
+    }
+
+    #[track_caller]
     fn wait_until_still(&self, view: impl Fn(&Screen) -> Vec<[u8; 3]>) -> Vec<[u8; 3]> {
         let mut last = view(&self.screen());
         self.wait_until("the view stop", |_| {
@@ -188,12 +200,11 @@ impl Screen {
 
     fn has_frame_times(&self, (left, top): (usize, usize)) -> bool {
         let row = |y| &self.pixels[(top + y) * self.width + left..][FRAME_TIMES_COLUMNS];
+        let mut lines = [14..29, 29..44].into_iter();
         let beside_text = row(20)[0];
         let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
         beside_text.into_iter().zip(SKY).all(is_darkened_sky)
-            && FRAME_TIMES_LINES
-                .into_iter()
-                .all(|mut line| line.any(|y| row(y).contains(&WHITE)))
+            && lines.all(|mut line| line.any(|y| row(y).contains(&WHITE)))
     }
 }
 
@@ -223,8 +234,18 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     let wait_for_window = |width, height| {
         let corner = desktop.wait_for_picture(&front, width, height);
         desktop.wait_until("the frame times", |screen| screen.has_frame_times(corner));
+        corner
     };
-    wait_for_window(1280, 720);
+    let (left, top) = wait_for_window(1280, 720);
+    // Going from "n/a" to the first number is one change.
+    desktop.wait_for_changes(2, |screen| {
+        let rows = screen.pixels.chunks_exact(screen.width).skip(top);
+        let graphics_line = rows.take(44).skip(29);
+        graphics_line
+            .flat_map(|row| &row[left..][FRAME_TIMES_COLUMNS])
+            .copied()
+            .collect()
+    });
     for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
@@ -396,16 +417,8 @@ fn added_shapes_keep_moving() {
             .copied()
             .collect::<Vec<_>>()
     };
-    let mut last = right_half(&desktop.screen());
-    const MORE_THAN_OPENING_A_WINDOW_MAKES: usize = 10;
-    for _ in 0..MORE_THAN_OPENING_A_WINDOW_MAKES {
-        desktop.wait_until("the shapes move", |screen| {
-            let view = right_half(screen);
-            let has_moved = view != last;
-            last = view;
-            has_moved
-        });
-    }
+    const MORE_CHANGES_THAN_OPENING_A_WINDOW: usize = 10;
+    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, right_half);
     desktop.close(app);
 }
 

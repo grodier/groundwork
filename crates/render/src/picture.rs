@@ -50,7 +50,7 @@ pub struct PictureRenderer {
     last_frame: Option<PreparedFrame>,
 }
 
-pub struct DrawTimes {
+pub struct PictureDrawTimes {
     /// How long `draw` did nothing but wait for the graphics chip.
     pub waited: Duration,
     /// From just before the frame was handed over, so it can only read too high.
@@ -109,7 +109,7 @@ impl PictureRenderer {
 
     /// Returns once the graphics chip has finished the frame. Leaves out models, which can't be
     /// drawn yet.
-    pub fn draw(&mut self, entities: &[Entity], camera: &Camera) -> Result<DrawTimes> {
+    pub fn draw(&mut self, entities: &[Entity], camera: &Camera) -> Result<PictureDrawTimes> {
         let result = self.draw_frame(entities, camera);
         self.messages.check(result)
     }
@@ -122,7 +122,7 @@ impl PictureRenderer {
         messages.check(result)
     }
 
-    fn draw_frame(&mut self, entities: &[Entity], camera: &Camera) -> Result<DrawTimes> {
+    fn draw_frame(&mut self, entities: &[Entity], camera: &Camera) -> Result<PictureDrawTimes> {
         let device = &self.gpu.device;
         let commands = self.commands;
         let frame =
@@ -165,7 +165,7 @@ impl PictureRenderer {
 
             self.last_frame = Some(frame);
             let submit_to_finished = finished - handing_over;
-            Ok(DrawTimes {
+            Ok(PictureDrawTimes {
                 waited: finished - handed_over,
                 submit_to_finished,
                 graphics: match &self.timer {

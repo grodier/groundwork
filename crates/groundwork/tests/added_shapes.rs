@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use glam::{DQuat, DVec3, dvec3};
-use render::{Camera, VERTICAL_FIELD_OF_VIEW, draw_picture};
+use glam::{DQuat, DVec3, Vec3Swizzles, dvec3};
+use render::{Camera, VERTICAL_FIELD_OF_VIEW_RADIANS, draw_picture};
 use tools::AddedShapes;
 use world::{Entity, Viewpoint};
 
@@ -16,7 +16,7 @@ fn add_shapes(count: u32, position: DVec3, look_at: DVec3) -> (Vec<Entity>, Adde
         &mut entities,
         count,
         &viewpoint,
-        VERTICAL_FIELD_OF_VIEW.into(),
+        VERTICAL_FIELD_OF_VIEW_RADIANS.into(),
     );
     (entities, shapes)
 }
@@ -33,7 +33,7 @@ fn corners(shape: &Entity) -> impl Iterator<Item = DVec3> {
 
 #[test]
 fn every_shape_stays_in_view_and_above_ground_from_any_viewpoint_with_room() {
-    let half_height = f64::from(VERTICAL_FIELD_OF_VIEW / 2.0).tan();
+    let half_height = f64::from(VERTICAL_FIELD_OF_VIEW_RADIANS / 2.0).tan();
     let half_width = half_height * 4.0 / 3.0;
     for (position, look_at, has_room_above_ground) in [
         (dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0), true),
@@ -63,6 +63,29 @@ fn every_shape_stays_in_view_and_above_ground_from_any_viewpoint_with_room() {
                         "{corner} is underground, seen from {position} to {look_at}"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// Shapes that overlap hide each other, which makes them easier to draw.
+#[test]
+fn no_two_of_10_000_shapes_overlap_as_they_move() {
+    let (mut entities, shapes) = add_shapes(10_000, dvec3(3.0, 4.0, 11.0), DVec3::Y);
+    for seconds in 0..10 {
+        shapes.move_to(Duration::from_secs(seconds), &mut entities);
+        let mut positions: Vec<DVec3> = entities.iter().map(|shape| shape.position).collect();
+        positions.sort_by(|a, b| a.x.total_cmp(&b.x));
+        for (index, a) in positions.iter().enumerate() {
+            for b in positions[index + 1..]
+                .iter()
+                .take_while(|b| b.x - a.x < 1.0)
+            {
+                let apart = b - a;
+                assert!(
+                    apart.xz().length() >= 1.0 || apart.y.abs() >= 1.0,
+                    "{a} and {b} overlap after {seconds} seconds"
+                );
             }
         }
     }
