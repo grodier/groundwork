@@ -2,6 +2,7 @@ mod gpu;
 mod graphics_timer;
 mod picture;
 mod scene;
+mod text;
 mod window;
 
 use std::error::Error;

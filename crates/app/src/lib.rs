@@ -2,7 +2,7 @@ mod flying;
 
 use std::{
     error::Error,
-    thread,
+    iter, thread,
     time::{Duration, Instant},
 };
 
@@ -16,6 +16,7 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
+use tools::{FrameTimes, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
@@ -77,8 +78,15 @@ fn fly_until_closed(
     let mut is_flying = false;
     let mut skips_next_motion = false;
     let mut last_frame = Instant::now();
+    let mut frame_times = FrameTimes::default();
+    let mut text_panel = TextPanel::default();
     loop {
-        for event in events.poll_iter() {
+        // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
+        // the frame starts after it. With no first event, polling again could block again.
+        let first_event = events.poll_event();
+        let started = Instant::now();
+        let new_events = first_event.map(|first| iter::once(first).chain(events.poll_iter()));
+        for event in new_events.into_iter().flatten() {
             let was_flying = is_flying;
             match event {
                 Event::Quit { .. } => return Ok(()),
@@ -117,18 +125,29 @@ fn fly_until_closed(
             }
         }
 
-        let now = Instant::now();
         if is_flying {
             let keys = held_keys(&events.keyboard_state());
-            fly(&mut camera, &keys, now - last_frame);
+            fly(&mut camera, &keys, started - last_frame);
         }
-        last_frame = now;
+        last_frame = started;
 
         if window.is_minimized() {
             thread::sleep(Duration::from_millis(100));
-        } else {
-            let (width, height) = window.size_in_pixels();
-            renderer.draw(entities, &camera, width, height)?;
+            continue;
+        }
+        let text = frame_times.text(started);
+        let pixels_per_point = window.pixel_density();
+        if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
+            renderer.set_text(
+                laid_out.primitives,
+                laid_out.new_font_image,
+                pixels_per_point,
+            );
+        }
+        let (width, height) = window.size_in_pixels();
+        if let Some(waited) = renderer.draw(entities, &camera, width, height)? {
+            let finished = Instant::now();
+            frame_times.add(finished, finished - started - waited);
         }
     }
 }

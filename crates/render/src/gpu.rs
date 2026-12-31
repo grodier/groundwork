@@ -142,12 +142,12 @@ impl Drop for Surface {
 }
 
 pub struct Gpu {
-    vulkan: Rc<Vulkan>,
+    pub vulkan: Rc<Vulkan>,
     pub physical: vk::PhysicalDevice,
     queue_family: u32,
     pub device: ash::Device,
     pub queue: vk::Queue,
-    command_pool: vk::CommandPool,
+    pub command_pool: vk::CommandPool,
     pub driver: String,
 }
 

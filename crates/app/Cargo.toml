@@ -10,4 +10,5 @@ publish.workspace = true
 glam.workspace = true
 render.path = "../render"
 sdl3 = { version = "0.24.0", features = ["build-from-source-static"] }
+tools.path = "../tools"
 world.path = "../world"
