@@ -160,9 +160,9 @@ fn fly_until_closed(
             );
         }
         let (width, height) = window.size_in_pixels();
-        if let Some(waited) = renderer.draw(entities, &camera, width, height)? {
+        if let Some(times) = renderer.draw(entities, &camera, width, height)? {
             let finished = Instant::now();
-            frame_times.add(finished, finished - started - waited);
+            frame_times.add(finished, finished - started - times.waited, times.graphics);
         }
     }
 }

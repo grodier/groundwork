@@ -12,7 +12,7 @@ use ash::vk;
 pub use gpu::{VULKAN_LIBRARY, check_vulkan};
 pub use picture::{DrawTimes, Picture, PictureRenderer, draw_picture};
 pub use scene::{Camera, VERTICAL_FIELD_OF_VIEW};
-pub use window::WindowRenderer;
+pub use window::{WindowDrawTimes, WindowRenderer};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

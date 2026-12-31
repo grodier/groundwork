@@ -60,13 +60,7 @@ pub fn table(frames: &[TimedFrame]) -> String {
         table += &format!("{label:<18} {median:>8} {worst:>8}\n");
     };
     add_row("Processor", |frame| Some(frame.processor));
-    add_row("Graphics", |frame| {
-        // The graphics chip works only between submit and finished, so a longer time means its clock
-        // was wrong.
-        frame
-            .graphics
-            .filter(|&graphics| graphics <= frame.submit_to_finished)
-    });
+    add_row("Graphics", |frame| frame.graphics);
     add_row("Submit to finished", |frame| Some(frame.submit_to_finished));
     add_row("Whole frame", |frame| {
         Some(frame.processor + frame.submit_to_finished)
@@ -124,11 +118,9 @@ Whole frame          1.8 ms   1.8 ms
     }
 
     #[test]
-    fn a_missing_or_impossible_graphics_time_is_not_available() {
-        let missing = frame(300, None, 1500);
-        let longer_than_the_wait = frame(300, Some(1501), 1500);
+    fn a_missing_graphics_time_is_not_available() {
         assert_eq!(
-            table(&[missing, longer_than_the_wait]),
+            table(&[frame(300, None, 1500)]),
             "                     median    worst
 Processor            0.3 ms   0.3 ms
 Graphics                n/a      n/a

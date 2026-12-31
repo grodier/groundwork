@@ -112,11 +112,23 @@ fn rejects_a_scene_it_cannot_open_or_bench() {
         (&["open", "--from", "front"], "`open` takes a scene file"),
         (&["open", "a.json", "--fast"], "Unknown argument: --fast"),
         (&["open", "a.json", "--from"], "--from needs a value"),
+        (
+            &["open", "a.json", "--add-shapes", "many"],
+            "Not a number of shapes: many",
+        ),
+        (
+            &["open", "a.json", "--add-shapes"],
+            "--add-shapes needs a value",
+        ),
         (&["bench"], "`bench` takes a scene file"),
         (&["bench", "--size", "64x36"], "`bench` takes a scene file"),
         (&["bench", "a.json", "--fast"], "Unknown argument: --fast"),
         (&["bench", "a.json", "--from"], "--from needs a value"),
         (&["bench", "a.json", "--size", "big"], "Not a size: big"),
+        (
+            &["bench", "a.json", "--add-shapes", "-5"],
+            "Not a number of shapes: -5",
+        ),
     ] {
         let output = groundwork(arguments);
         assert_eq!(output.status.code(), Some(2));
@@ -282,7 +294,7 @@ mod needs_vulkan {
 
     #[test]
     fn bench_prints_how_long_the_frames_and_the_file_took() {
-        let options = ["--from", "above", "--size", "64x36"];
+        let options = ["--from", "above", "--size", "64x36", "--add-shapes", "100"];
         let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
         assert!(output.status.success(), "{output:?}");
         let text = String::from_utf8(output.stdout).unwrap();

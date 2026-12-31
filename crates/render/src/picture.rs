@@ -55,8 +55,7 @@ pub struct DrawTimes {
     pub waited: Duration,
     /// From just before the frame was handed over, so it can only read too high.
     pub submit_to_finished: Duration,
-    /// By the graphics chip's own clock, which can be wrong: ignore a time above
-    /// `submit_to_finished`. `None` if it gave no usable time.
+    /// By the graphics chip's own clock. `None` if it gave no usable time.
     pub graphics: Option<Duration>,
 }
 
@@ -165,11 +164,12 @@ impl PictureRenderer {
             let finished = Instant::now();
 
             self.last_frame = Some(frame);
+            let submit_to_finished = finished - handing_over;
             Ok(DrawTimes {
                 waited: finished - handed_over,
-                submit_to_finished: finished - handing_over,
+                submit_to_finished,
                 graphics: match &self.timer {
-                    Some(timer) => timer.read()?,
+                    Some(timer) => timer.read(submit_to_finished)?,
                     None => None,
                 },
             })

@@ -16,9 +16,10 @@ use render::{Camera, draw_picture};
 const BOXES: &str = "tests/boxes.json";
 const SKY: [u8; 3] = [135, 206, 235];
 const WHITE: [u8; 3] = [255, 255, 255];
-/// Wide enough for times up to 99.9 ms.
-const FRAME_TIMES_COLUMNS: Range<usize> = 8..290;
-const FRAME_TIMES_ROWS: Range<usize> = 8..35;
+/// Wide enough for times up to 999.9 ms.
+const FRAME_TIMES_COLUMNS: Range<usize> = 8..305;
+const FRAME_TIMES_ROWS: Range<usize> = 8..50;
+const FRAME_TIMES_LINES: [Range<usize>; 2] = [14..29, 29..44];
 
 struct Desktop {
     display: String,
@@ -190,7 +191,9 @@ impl Screen {
         let beside_text = row(20)[0];
         let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
         beside_text.into_iter().zip(SKY).all(is_darkened_sky)
-            && FRAME_TIMES_ROWS.clone().any(|y| row(y).contains(&WHITE))
+            && FRAME_TIMES_LINES
+                .into_iter()
+                .all(|mut line| line.any(|y| row(y).contains(&WHITE)))
     }
 }
 
@@ -375,6 +378,34 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
     }
     other_app.kill().unwrap();
     other_app.wait().unwrap();
+    desktop.close(app);
+}
+
+#[test]
+fn added_shapes_keep_moving() {
+    let desktop = Desktop::start("added_shapes");
+    let app = desktop
+        .command(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["open", BOXES, "--add-shapes", "100"])
+        .spawn()
+        .unwrap();
+    // The frame times change too, but they're in the window's left half.
+    let right_half = |screen: &Screen| {
+        let rows = screen.pixels.chunks_exact(screen.width);
+        rows.flat_map(|row| &row[screen.width / 2..])
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let mut last = right_half(&desktop.screen());
+    const MORE_THAN_OPENING_A_WINDOW_MAKES: usize = 10;
+    for _ in 0..MORE_THAN_OPENING_A_WINDOW_MAKES {
+        desktop.wait_until("the shapes move", |screen| {
+            let view = right_half(screen);
+            let has_moved = view != last;
+            last = view;
+            has_moved
+        });
+    }
     desktop.close(app);
 }
 
