@@ -123,7 +123,6 @@ fn time_between(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gpu::Vulkan;
 
     #[test]
     fn turns_ticks_into_time() {
@@ -153,8 +152,11 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_time_longer_than_it_can_have_taken_is_no_time() {
+        use crate::gpu::Vulkan;
+
         let gpu = Gpu::new(Vulkan::new(&Default::default(), &[]).unwrap(), None).unwrap();
         let timer = GraphicsTimer::new(&gpu).unwrap().unwrap();
         gpu.run_commands(|commands| {
