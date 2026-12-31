@@ -20,6 +20,7 @@ fn prints_help() {
         &["picture", "--help"],
         &["list", "--help"],
         &["open", "--help"],
+        &["bench", "--help"],
     ] {
         let output = groundwork(arguments);
         assert!(output.status.success());
@@ -105,14 +106,19 @@ fn a_scene_it_cannot_list_is_an_error() {
 }
 
 #[test]
-fn rejects_a_scene_it_cannot_open() {
+fn rejects_a_scene_it_cannot_open_or_bench() {
     for (arguments, problem) in [
-        (&[][..], "`open` takes a scene file"),
-        (&["--from", "front"], "`open` takes a scene file"),
-        (&["a.json", "--fast"], "Unknown argument: --fast"),
-        (&["a.json", "--from"], "--from needs a value"),
+        (&["open"][..], "`open` takes a scene file"),
+        (&["open", "--from", "front"], "`open` takes a scene file"),
+        (&["open", "a.json", "--fast"], "Unknown argument: --fast"),
+        (&["open", "a.json", "--from"], "--from needs a value"),
+        (&["bench"], "`bench` takes a scene file"),
+        (&["bench", "--size", "64x36"], "`bench` takes a scene file"),
+        (&["bench", "a.json", "--fast"], "Unknown argument: --fast"),
+        (&["bench", "a.json", "--from"], "--from needs a value"),
+        (&["bench", "a.json", "--size", "big"], "Not a size: big"),
     ] {
-        let output = groundwork(&[&["open"], arguments].concat());
+        let output = groundwork(arguments);
         assert_eq!(output.status.code(), Some(2));
         let text = String::from_utf8(output.stderr).unwrap();
         assert!(text.starts_with(&format!("{problem}\n")), "{text}");
@@ -137,11 +143,19 @@ fn a_viewpoint_it_cannot_find_is_an_error() {
             "The scene has no viewpoint `hill`. It has: front, above",
         ),
         (
+            &["bench", "tests/boxes.json", "--from", "hill"],
+            "The scene has no viewpoint `hill`. It has: front, above",
+        ),
+        (
             &["picture", &no_viewpoints, "never.png"],
             "The scene has no viewpoints. Give --position and --look-at instead",
         ),
         (
             &["open", &no_viewpoints],
+            "The scene has no viewpoints. Add one to the file",
+        ),
+        (
+            &["bench", &no_viewpoints],
             "The scene has no viewpoints. Add one to the file",
         ),
     ] {
@@ -264,6 +278,81 @@ mod needs_vulkan {
             String::from_utf8(output.stderr).unwrap(),
             "Skipped hut: models like models/hut.glb can't be drawn yet\n"
         );
+    }
+
+    #[test]
+    fn bench_prints_how_long_the_frames_and_the_file_took() {
+        let options = ["--from", "above", "--size", "64x36"];
+        let output = groundwork(&[&["bench", "tests/boxes.json"], &options[..]].concat());
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let milliseconds = |time: &str| {
+            let number = time.trim().strip_suffix(" ms")?;
+            number.parse::<f64>().ok()
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let [first, header, rows @ .., last] = &lines[..] else {
+            panic!("{text}");
+        };
+        assert!(
+            first.starts_with("Drew 300 frames of 64x36 with "),
+            "{text}"
+        );
+        assert_eq!(*header, "                     median    worst");
+        let mut labels = vec![];
+        for row in rows {
+            let (label, times) = row.split_at(18);
+            let (median, worst) = times.split_at(9);
+            labels.push(label.trim());
+            let has_no_graphics_time = label.starts_with("Graphics") && worst.ends_with(" n/a");
+            assert!(
+                milliseconds(median) <= milliseconds(worst)
+                    && (milliseconds(worst).is_some() || has_no_graphics_time),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            labels,
+            ["Processor", "Graphics", "Submit to finished", "Whole frame"]
+        );
+        let load_time = last.strip_prefix("Loading the file took ").unwrap();
+        assert!(milliseconds(load_time).is_some(), "{text}");
+    }
+
+    #[test]
+    fn bench_warns_about_each_model_it_skips_and_a_debug_build() {
+        let output = groundwork(&["bench", "tests/sample.json", "--size", "64x36"]);
+        assert!(output.status.success(), "{output:?}");
+        let debug_build = if cfg!(debug_assertions) {
+            "Debug build: these times are too high\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            format!("Skipped hut: models like models/hut.glb can't be drawn yet\n{debug_build}")
+        );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn bench_draws_1280x720_without_a_display() {
+        let output = Command::new(env!("CARGO_BIN_EXE_groundwork"))
+            .args(["bench", "tests/at_the_centre.json"])
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.starts_with("Drew 300 frames of 1280x720 "), "{text}");
+    }
+
+    #[test]
+    fn bench_rejects_a_size_the_driver_cannot_draw() {
+        let output = groundwork(&["bench", "tests/boxes.json", "--size", "0x36"]);
+        assert_eq!(output.status.code(), Some(1));
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains("A picture can't be 0x36. "), "{text}");
     }
 
     #[test]

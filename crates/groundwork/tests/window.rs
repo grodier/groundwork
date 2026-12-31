@@ -379,6 +379,18 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
 }
 
 #[test]
+fn bench_draws_the_whole_main_display() {
+    let desktop = Desktop::start("bench");
+    let output = desktop
+        .command(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["bench", BOXES])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.starts_with("Drew 300 frames of 1920x1080 "), "{text}");
+}
+
+#[test]
 fn open_says_which_part_of_vulkan_is_missing() {
     let broken_library_folder = concat!(env!("CARGO_TARGET_TMPDIR"), "/broken_library");
     fs::create_dir_all(broken_library_folder).unwrap();
@@ -406,8 +418,13 @@ fn open_says_which_part_of_vulkan_is_missing() {
         assert_eq!(output.status.code(), Some(1));
         let text = String::from_utf8(output.stderr).unwrap();
         let skipped = "Skipped hut: models like models/hut.glb can't be drawn yet\n";
+        let debug_build = if cfg!(debug_assertions) {
+            "Debug build: these times are too high\n"
+        } else {
+            ""
+        };
         assert!(
-            text.starts_with(&format!("{skipped}{problem}")),
+            text.starts_with(&format!("{skipped}{debug_build}{problem}")),
             "{variable}={path}: {text}"
         );
     }
