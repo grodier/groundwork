@@ -182,7 +182,10 @@ impl SceneRenderer {
                             .scissor_count(1),
                     )
                     .rasterization_state(
-                        &vk::PipelineRasterizationStateCreateInfo::default().line_width(1.0),
+                        &vk::PipelineRasterizationStateCreateInfo::default()
+                            .cull_mode(vk::CullModeFlags::BACK)
+                            .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+                            .line_width(1.0),
                     )
                     .multisample_state(
                         &vk::PipelineMultisampleStateCreateInfo::default()
