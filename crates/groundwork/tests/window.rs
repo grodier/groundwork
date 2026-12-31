@@ -16,9 +16,9 @@ use render::{Camera, draw_picture};
 const BOXES: &str = "tests/boxes.json";
 const SKY: [u8; 3] = [135, 206, 235];
 const WHITE: [u8; 3] = [255, 255, 255];
-/// Where the frame times are in the window, with room for times up to 99.9 ms.
-const PANEL_COLUMNS: Range<usize> = 8..290;
-const PANEL_ROWS: Range<usize> = 8..35;
+/// Wide enough for times up to 99.9 ms.
+const FRAME_TIMES_COLUMNS: Range<usize> = 8..290;
+const FRAME_TIMES_ROWS: Range<usize> = 8..35;
 
 struct Desktop {
     display: String,
@@ -157,8 +157,7 @@ impl Screen {
         self.pixels.len() / self.width
     }
 
-    /// What a window shows of the scene, leaving out the frame times.
-    fn view(
+    fn view_without_frame_times(
         &self,
         (left, top): (usize, usize),
         width: usize,
@@ -166,8 +165,8 @@ impl Screen {
     ) -> impl Iterator<Item = [u8; 3]> {
         (0..height).flat_map(move |y| {
             let row = &self.pixels[(top + y) * self.width + left..][..width];
-            let panel = if PANEL_ROWS.contains(&y) {
-                PANEL_COLUMNS
+            let panel = if FRAME_TIMES_ROWS.contains(&y) {
+                FRAME_TIMES_COLUMNS
             } else {
                 0..0
             };
@@ -181,20 +180,17 @@ impl Screen {
         let columns = 0..=self.width.checked_sub(width)?;
         rows.flat_map(|top| columns.clone().map(move |left| (left, top)))
             .find(|&corner| {
-                self.view(corner, width, height)
-                    .eq(picture.view((0, 0), width, height))
+                self.view_without_frame_times(corner, width, height)
+                    .eq(picture.view_without_frame_times((0, 0), width, height))
             })
     }
 
-    /// White text on a panel that darkens the sky without hiding it.
     fn has_frame_times(&self, (left, top): (usize, usize)) -> bool {
-        let row = |y| &self.pixels[(top + y) * self.width + left..][PANEL_COLUMNS];
-        let [beside_text, ..] = *row(20) else {
-            unreachable!()
-        };
-        let is_dark = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
-        beside_text.into_iter().zip(SKY).all(is_dark)
-            && PANEL_ROWS.clone().any(|y| row(y).contains(&WHITE))
+        let row = |y| &self.pixels[(top + y) * self.width + left..][FRAME_TIMES_COLUMNS];
+        let beside_text = row(20)[0];
+        let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
+        beside_text.into_iter().zip(SKY).all(is_darkened_sky)
+            && FRAME_TIMES_ROWS.clone().any(|y| row(y).contains(&WHITE))
     }
 }
 
@@ -255,11 +251,13 @@ fn the_mouse_and_keys_fly_you_around() {
     // Early movements can be lost while the window opens, so look up until it shows, then back down
     // to where looking stops.
     let start = desktop.screen();
-    let start: Vec<_> = start.view((left, top), 1280, 720).collect();
+    let start: Vec<_> = start
+        .view_without_frame_times((left, top), 1280, 720)
+        .collect();
     desktop.wait_until("the view turn", |screen| {
         desktop.xdotool("mousemove_relative -- 0 -100");
         !screen
-            .view((left, top), 1280, 720)
+            .view_without_frame_times((left, top), 1280, 720)
             .eq(start.iter().copied())
     });
     desktop.xdotool("mousemove_relative 0 2000");
@@ -328,7 +326,11 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
         "windowsize --sync {window} 640 360 windowmove --sync {window} 0 0"
     ));
     let (left, top) = desktop.wait_for_picture(&front, 640, 360);
-    let view = |screen: &Screen| screen.view((left, top), 640, 360).collect::<Vec<_>>();
+    let view = |screen: &Screen| {
+        screen
+            .view_without_frame_times((left, top), 640, 360)
+            .collect::<Vec<_>>()
+    };
     let click = || {
         let (x, y) = (left + 100, top + 100);
         desktop.wait_until("the mouse move freely", |_| {

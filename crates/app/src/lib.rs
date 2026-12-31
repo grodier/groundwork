@@ -2,7 +2,7 @@ mod flying;
 
 use std::{
     error::Error,
-    thread,
+    iter, thread,
     time::{Duration, Instant},
 };
 
@@ -71,10 +71,11 @@ fn fly_until_closed(
     let mut text_panel = TextPanel::default();
     loop {
         // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
-        // the frame starts after it.
-        let mut next_event = events.poll_event();
+        // the frame starts after it. With no first event, polling again could block again.
+        let first_event = events.poll_event();
         let started = Instant::now();
-        while let Some(event) = next_event {
+        let new_events = first_event.map(|first| iter::once(first).chain(events.poll_iter()));
+        for event in new_events.into_iter().flatten() {
             let was_flying = is_flying;
             match event {
                 Event::Quit { .. } => return Ok(()),
@@ -111,7 +112,6 @@ fn fly_until_closed(
                 // other apps.
                 skips_next_motion = is_flying;
             }
-            next_event = events.poll_event();
         }
 
         if is_flying {
@@ -125,11 +125,12 @@ fn fly_until_closed(
             continue;
         }
         let text = frame_times.text(started);
-        if let Some(laid_out) = text_panel.lay_out(text, window.pixel_density()) {
+        let pixels_per_point = window.pixel_density();
+        if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
             renderer.set_text(
                 laid_out.primitives,
                 laid_out.new_font_image,
-                laid_out.pixels_per_point,
+                pixels_per_point,
             );
         }
         let (width, height) = window.size_in_pixels();

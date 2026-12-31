@@ -2,7 +2,6 @@ use std::time::{Duration, Instant};
 
 use tools::FrameTimes;
 
-/// Adds frames given as when each finished and how long it took, then reads the text.
 fn text_after(frames: &[(u64, u64)], now: u64) -> String {
     let start = Instant::now();
     let mut times = FrameTimes::default();

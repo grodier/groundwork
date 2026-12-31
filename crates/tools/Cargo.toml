@@ -8,5 +8,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-egui = { version = "0.36.0", default-features = false, features = ["default_fonts"] }
+egui = { workspace = true, features = ["default_fonts"] }
 png = "0.18.1"

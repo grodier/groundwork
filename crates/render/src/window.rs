@@ -5,7 +5,7 @@ use std::{
 };
 
 use ash::{khr, vk};
-use egui::{ClippedPrimitive, epaint::ImageDelta};
+use egui::{ClippedPrimitive, ColorImage};
 use world::Entity;
 
 use crate::{
@@ -118,12 +118,12 @@ impl WindowRenderer {
         Ok(renderer)
     }
 
-    /// The text to draw on top of every frame from now on, as `egui` laid it out. Keeps the last font
-    /// image if there's no new one.
+    /// Draws this on top of every frame until the next call. With no new font image, the last one
+    /// stays.
     pub fn set_text(
         &mut self,
         primitives: Vec<ClippedPrimitive>,
-        new_font_image: Option<ImageDelta>,
+        new_font_image: Option<ColorImage>,
         pixels_per_point: f32,
     ) {
         self.text_renderer
@@ -137,9 +137,10 @@ impl WindowRenderer {
     /// Takes the window's size in pixels. Leaves out models, which can't be drawn yet. Waits for the
     /// screen's refresh.
     ///
-    /// Returns how much of the call went on waiting for the graphics chip and the screen, or `None`
-    /// if nothing was drawn: the window just changed, or no image came free within a tenth of a
-    /// second, as can happen on the Mac while the window is covered.
+    /// Returns how long the call waited for the graphics chip and the screen, except for the moment
+    /// it takes to copy a new font image. `None` means nothing was drawn: the window just changed, or
+    /// no image came free within a tenth of a second, as can happen on the Mac while the window is
+    /// covered.
     pub fn draw(
         &mut self,
         entities: &[Entity],
@@ -168,8 +169,13 @@ impl WindowRenderer {
         let mut waited = Duration::ZERO;
         let swapchain = match self.swapchain.take() {
             Some(swapchain) if swapchain.window_size == window_size => swapchain,
-            outdated => {
-                count_wait(&mut waited, || drop(outdated));
+            old => {
+                if let Some(old) = old {
+                    count_wait(&mut waited, || unsafe {
+                        self.gpu.device.device_wait_idle()
+                    })?;
+                    drop(old);
+                }
                 self.create_swapchain(window_size)?
             }
         };
@@ -205,7 +211,10 @@ impl WindowRenderer {
                 camera,
                 swapchain.extent,
             )?;
-            count_wait(&mut waited, || self.text_renderer.upload_font_image())?;
+            if let Some(image) = self.text_renderer.new_font_image.take() {
+                count_wait(&mut waited, || device.queue_wait_idle(self.gpu.queue))?;
+                self.text_renderer.upload_font_image(image)?;
+            }
 
             device.begin_command_buffer(
                 slot.commands,
@@ -265,7 +274,8 @@ impl WindowRenderer {
                 result => result?,
             };
             if outdated {
-                count_wait(&mut waited, || drop(swapchain));
+                count_wait(&mut waited, || device.device_wait_idle())?;
+                drop(swapchain);
             } else {
                 self.swapchain = Some(swapchain);
             }
@@ -327,6 +337,8 @@ impl WindowRenderer {
     }
 }
 
+/// Finish waiting here before work that would wait by itself, or that work can't be told from the
+/// wait.
 fn count_wait<T>(waited: &mut Duration, wait: impl FnOnce() -> T) -> T {
     let started = Instant::now();
     let result = wait();

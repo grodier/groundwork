@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ash::vk;
-use egui::{ClippedPrimitive, TextureId, epaint::ImageDelta};
+use egui::{ClippedPrimitive, ColorImage, TextureId, TextureOptions, epaint::ImageDelta};
 use egui_ash_renderer::{
     DynamicRendering, Options, RenderMode, Renderer, allocator::DefaultAllocator,
 };
@@ -11,7 +11,7 @@ use crate::{Result, WHOLE_IMAGE, gpu::Gpu};
 pub struct TextRenderer {
     renderer: Renderer<DefaultAllocator>,
     gpu: Rc<Gpu>,
-    new_font_image: Option<ImageDelta>,
+    pub new_font_image: Option<ColorImage>,
     primitives: Vec<ClippedPrimitive>,
     pixels_per_point: f32,
 }
@@ -44,7 +44,7 @@ impl TextRenderer {
     pub fn set(
         &mut self,
         primitives: Vec<ClippedPrimitive>,
-        new_font_image: Option<ImageDelta>,
+        new_font_image: Option<ColorImage>,
         pixels_per_point: f32,
     ) {
         self.primitives = primitives;
@@ -52,17 +52,15 @@ impl TextRenderer {
         self.pixels_per_point = pixels_per_point;
     }
 
-    /// Call this before recording a frame. A new font image waits for every earlier frame to finish,
-    /// as they may still use the old one.
-    pub fn upload_font_image(&mut self) -> Result<()> {
-        if let Some(image) = self.new_font_image.take() {
-            self.renderer.set_texture(
-                self.gpu.queue,
-                self.gpu.command_pool,
-                TextureId::default(),
-                &image,
-            )?;
-        }
+    /// Call this before recording a frame. Replaces the last font image once every earlier frame has
+    /// finished with it.
+    pub fn upload_font_image(&mut self, image: ColorImage) -> Result<()> {
+        self.renderer.set_texture(
+            self.gpu.queue,
+            self.gpu.command_pool,
+            TextureId::default(),
+            &ImageDelta::full(image, TextureOptions::LINEAR),
+        )?;
         Ok(())
     }
 
