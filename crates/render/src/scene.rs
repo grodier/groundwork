@@ -11,7 +11,8 @@ use crate::{
 
 const SKY_LINEAR: [f32; 4] = [0.2423, 0.6172, 0.8308, 1.0];
 const DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
-const VERTICAL_FIELD_OF_VIEW: f32 = FRAC_PI_3;
+/// In radians.
+pub const VERTICAL_FIELD_OF_VIEW: f32 = FRAC_PI_3;
 const NEAREST_METRES: f32 = 0.05;
 
 pub struct Camera {

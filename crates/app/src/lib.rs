@@ -16,12 +16,16 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
-use tools::{FrameTimes, TextPanel};
+use tools::{AddedShapes, FrameTimes, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
 
-pub fn run(entities: &[Entity], start: Camera) -> Result<(), Box<dyn Error>> {
+pub fn run(
+    entities: &mut [Entity],
+    added_shapes: &AddedShapes,
+    start: Camera,
+) -> Result<(), Box<dyn Error>> {
     // Otherwise the click that brings the window to the front only does that, and flying again
     // takes a second one.
     hint::set(hint::names::MOUSE_FOCUS_CLICKTHROUGH, "1");
@@ -51,7 +55,15 @@ pub fn run(entities: &[Entity], start: Camera) -> Result<(), Box<dyn Error>> {
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let result = fly_until_closed(&sdl, &window, &mut events, &mut renderer, entities, start);
+    let result = fly_until_closed(
+        &sdl,
+        &window,
+        &mut events,
+        &mut renderer,
+        entities,
+        added_shapes,
+        start,
+    );
     renderer.close(result)
 }
 
@@ -71,13 +83,15 @@ fn fly_until_closed(
     window: &Window,
     events: &mut EventPump,
     renderer: &mut WindowRenderer,
-    entities: &[Entity],
+    entities: &mut [Entity],
+    added_shapes: &AddedShapes,
     mut camera: Camera,
 ) -> Result<(), Box<dyn Error>> {
     let mut is_opening = true;
     let mut is_flying = false;
     let mut skips_next_motion = false;
-    let mut last_frame = Instant::now();
+    let opened = Instant::now();
+    let mut last_frame = opened;
     let mut frame_times = FrameTimes::default();
     let mut text_panel = TextPanel::default();
     loop {
@@ -135,6 +149,7 @@ fn fly_until_closed(
             thread::sleep(Duration::from_millis(100));
             continue;
         }
+        added_shapes.move_to(started - opened, entities);
         let text = frame_times.text(started);
         let pixels_per_point = window.pixel_density();
         if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {

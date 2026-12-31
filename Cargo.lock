@@ -890,7 +890,9 @@ name = "tools"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "glam",
  "png",
+ "world",
 ]
 
 [[package]]

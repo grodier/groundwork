@@ -4,10 +4,12 @@ use std::{
 };
 
 use render::{Camera, DrawTimes, PictureRenderer};
+use tools::AddedShapes;
 use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
 const TIMED_FRAMES: usize = 300;
+const BETWEEN_FRAMES: Duration = Duration::from_millis(16);
 
 pub struct TimedFrame {
     processor: Duration,
@@ -16,15 +18,19 @@ pub struct TimedFrame {
 }
 
 pub fn draw_frames(
-    entities: &[Entity],
+    entities: &mut [Entity],
+    added_shapes: &AddedShapes,
     camera: &Camera,
     width: u32,
     height: u32,
 ) -> Result<(String, Vec<TimedFrame>), Box<dyn Error>> {
     let mut renderer = PictureRenderer::new(width, height)?;
     let driver = renderer.driver().to_owned();
-    let mut draw = || -> Result<TimedFrame, Box<dyn Error>> {
+    let draw = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
+        // The shapes move by the same amount however long a frame takes, so that every run draws
+        // the same frames.
+        added_shapes.move_to(BETWEEN_FRAMES * frame_number, entities);
         let DrawTimes {
             waited,
             graphics,
@@ -36,8 +42,9 @@ pub fn draw_frames(
             submit_to_finished,
         })
     };
-    let frames = (0..WARM_UP_FRAMES + TIMED_FRAMES)
-        .map(|_| draw())
+    let frames = (0..)
+        .take(WARM_UP_FRAMES + TIMED_FRAMES)
+        .map(draw)
         .collect::<Result<Vec<_>, _>>();
     let mut frames = renderer.close(frames)?;
     Ok((driver, frames.split_off(WARM_UP_FRAMES)))
