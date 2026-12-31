@@ -2,11 +2,18 @@ mod added_shapes;
 mod frame_times;
 mod text_panel;
 
-use std::{error::Error, fs, path::Path};
+use std::{error::Error, fs, path::Path, time::Duration};
 
 pub use added_shapes::AddedShapes;
 pub use frame_times::FrameTimes;
 pub use text_panel::{LaidOutText, TextPanel};
+
+/// Like "1.2 ms", or "n/a" for `None`.
+pub fn format_time(time: Option<Duration>) -> String {
+    time.map_or("n/a".to_owned(), |time| {
+        format!("{:.1} ms", time.as_secs_f64() * 1000.0)
+    })
+}
 
 pub fn save_png(
     path: &Path,

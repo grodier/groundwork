@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::format_time;
+
 const COVERED_BY_WORST: Duration = Duration::from_secs(1);
 const BETWEEN_CHANGES: Duration = Duration::from_millis(250);
 
@@ -56,14 +58,9 @@ impl FrameTimes {
 }
 
 fn format_line(name: &str, times: impl DoubleEndedIterator<Item = Duration> + Clone) -> String {
-    let milliseconds = |time: Option<Duration>| {
-        time.map_or("n/a".to_owned(), |time| {
-            format!("{:.1} ms", time.as_secs_f64() * 1000.0)
-        })
-    };
     format!(
         "{name:<9} {:>7}   worst {}",
-        milliseconds(times.clone().next_back()),
-        milliseconds(times.max())
+        format_time(times.clone().next_back()),
+        format_time(times.max())
     )
 }

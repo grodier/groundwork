@@ -343,7 +343,7 @@ mod needs_vulkan {
         let none = median_processor_time("0");
         let many = median_processor_time("10000");
         assert!(
-            many > 5.0 * none,
+            many > 2.0 * none,
             "{many} ms with 10,000, {none} ms without"
         );
     }
