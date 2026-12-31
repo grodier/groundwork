@@ -108,6 +108,12 @@ fn time_between(
 ) -> Option<Duration> {
     let unused_bits = u64::BITS - valid_bits;
     let ticks = end.wrapping_sub(start) << unused_bits >> unused_bits;
+    // A clock starts again from 0 when it runs out of bits, so going back a little looks like going
+    // almost all the way round.
+    let went_back = ticks > u64::MAX >> unused_bits >> 1;
+    if start == 0 || end == 0 || went_back {
+        return None;
+    }
     let nanoseconds = (ticks as f64 * f64::from(nanoseconds_per_tick)) as u64;
     (nanoseconds > 0).then_some(Duration::from_nanos(nanoseconds))
 }
@@ -133,5 +139,14 @@ mod tests {
         assert_eq!(time_between([0, 0], 64, 1.0), None);
         assert_eq!(time_between([7, 7], 64, 40.0), None);
         assert_eq!(time_between([5, 1005], 64, 0.0), None);
+    }
+
+    #[test]
+    fn a_zero_reading_or_an_end_before_the_start_is_no_time() {
+        for valid_bits in [36, 64] {
+            for ticks in [[0, 1005], [1005, 0], [1005, 5]] {
+                assert_eq!(time_between(ticks, valid_bits, 1.0), None, "{ticks:?}");
+            }
+        }
     }
 }
