@@ -68,7 +68,8 @@ impl GraphicsTimer {
         }
     }
 
-    /// The graphics chip must have finished the commands. `None` if it recorded no time.
+    /// The graphics chip must have finished the commands. `None` if it recorded no usable
+    /// time.
     pub fn read(&self) -> Result<Option<Duration>> {
         let mut ticks = [0; 2];
         let read = unsafe {
@@ -144,7 +145,7 @@ mod tests {
     #[test]
     fn a_zero_reading_or_an_end_before_the_start_is_no_time() {
         for valid_bits in [36, 64] {
-            for ticks in [[0, 1005], [1005, 0], [1005, 5]] {
+            for ticks in [[0, 1005], [(1 << 36) - 1000, 0], [1005, 5]] {
                 assert_eq!(time_between(ticks, valid_bits, 1.0), None, "{ticks:?}");
             }
         }

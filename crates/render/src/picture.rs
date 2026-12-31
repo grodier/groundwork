@@ -55,7 +55,8 @@ pub struct DrawTimes {
     pub waited: Duration,
     /// From just before the frame was handed over, so it can only read too high.
     pub submit_to_finished: Duration,
-    /// By the graphics chip's own clock. `None` if that gave no time, or one that can't be right.
+    /// By the graphics chip's own clock, which can be wrong: ignore a time above
+    /// `submit_to_finished`. `None` if it gave no usable time.
     pub graphics: Option<Duration>,
 }
 
