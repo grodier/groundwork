@@ -218,7 +218,7 @@ impl WindowRenderer {
                 Err(error) => return Err(error.into()),
             };
             graphics = match (&slot.timer, slot.handing_over) {
-                // After a long gap, such as a minimised window, the last times are old news.
+                // After a long gap, such as a minimised window, the slot holds a time from before it.
                 (Some(timer), Some(handing_over))
                     if handing_over.elapsed() < Duration::from_secs(1) =>
                 {
