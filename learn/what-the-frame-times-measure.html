@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>What the frame times measure</title>
+<meta name="claude:search" content="Explains the four times that groundwork's bench command prints and the two that show in the window. Five steps follow one frame through the program and the graphics chip. Then it shows why the window works on two frames at once, lists every place the program waits, and says what a high number means.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.sea{background:var(--sea)}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 4px}h3:focus{outline:0}
+p{max-width:66ch;margin:0 0 14px}.lead{font-size:20px}
+a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+figure{margin:0}svg{width:100%;max-width:430px;height:auto;display:block}figcaption{font-size:15px;margin-top:8px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:20px}
+pre{margin:0;padding:10px 12px;background:var(--soft);overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace}.src{font-size:14px}
+.controls{display:flex;gap:10px;align-items:center;margin-bottom:18px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){[data-step]{transition:opacity .25s}}
+.waits{margin:0;padding-left:22px;max-width:66ch}.waits li{margin-bottom:10px}figure.wide svg{max-width:560px}</style></head><body>
+
+<header class="band sea"><div class="in"><h1>What the frame times measure</h1>
+<p class="lead">Every frame takes two kinds of work. Our program describes it, on the processor, and then the graphics chip draws it. Each gets its own time, and waiting for the other doesn’t count.</p>
+<div class="two">
+<figure><svg viewBox="0 0 364 330" role="img" aria-label="One frame from left to right. Our program works, hands over and waits, while the graphics chip draws. Four bars below show which part each time covers" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="13" text-anchor="middle">
+<text x="5" y="18" text-anchor="start" font-weight="700">Our program</text><text x="5" y="92" text-anchor="start" font-weight="700">Graphics chip</text>
+<g data-step="1"><rect x="5" y="28" width="98" height="36" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/><text x="54" y="51">move, write</text></g>
+<g data-step="2"><rect x="103" y="28" width="62" height="36" fill="var(--mag)" stroke="currentColor" stroke-width="1.5"/><text x="134" y="51" fill="var(--bg)">hand over</text></g>
+<g data-step="3"><rect x="140" y="100" width="190" height="36" fill="var(--mag)" stroke="currentColor" stroke-width="1.5"/><text x="235" y="123" fill="var(--bg)">draw</text></g>
+<g data-step="4"><rect x="165" y="28" width="194" height="36" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/><text x="262" y="51">wait</text></g>
+<g fill="none" stroke="currentColor" stroke-width="2">
+<path data-step="2" d="M5 172V182H165V172"/><path data-step="3" d="M140 212V222H330V212"/><path data-step="4" d="M103 252V262H359V252"/><path data-step="5" d="M5 292V302H359V292"/></g>
+<g font-weight="700"><text data-step="2" x="85" y="173">Processor</text><text data-step="3" x="235" y="213">Graphics</text><text data-step="4" x="231" y="253">Submit to finished</text><text data-step="5" x="182" y="293">Whole frame</text></g>
+<text data-step="5" x="182" y="322">Processor + Submit to finished</text>
+</svg><figcaption>One frame of <code>bench</code>, from left to right. Not to scale.</figcaption></figure>
+<div>
+<div class="controls" hidden><button id="back">Back</button><button id="next">Next</button><span id="position" aria-live="polite"></span></div>
+<ol class="steps">
+<li><h3 tabindex="-1">Our program gets the frame ready</h3><p>The clock starts. We move the added shapes, copy every box’s place and colour to where the chip can read them, and write a list of commands. <a href="how-vulkan-works.html">How Vulkan works</a> explains that list.</p><pre tabindex="0">let start = Instant::now();
+// …
+added_shapes.move_to(BETWEEN_FRAMES * frame_number, entities);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/bench.rs#L29-L38">bench.rs, lines 29 to 38</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L125-L151">picture.rs, lines 125 to 151</a></li>
+<li><h3 tabindex="-1">It hands the list over</h3><p>That’s <b>submitting</b> it. Once the call returns, our work on this frame is done, apart from reading the times at the end. <b>Processor</b> is that work. The chip can start before the call returns, so we note the time just before it as well.</p><pre tabindex="0">let before_submit = Instant::now();
+device.queue_submit2(
+// …
+let after_submit = Instant::now();</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L153-L162">picture.rs, lines 153 to 162</a></li>
+<li><h3 tabindex="-1">The chip draws</h3><p>The first and last things on the list tell the chip to write down the time on its own clock. <b>Graphics</b> is the gap between the two.</p><pre tabindex="0">timer.start(commands);
+// …
+timer.stop(commands);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L137-L149">picture.rs, lines 137 to 149</a></li>
+<li><h3 tabindex="-1">We wait until it’s finished</h3><p>Our program sleeps until the chip raises a flag, called a fence. <b>Submit to finished</b> runs from just before the hand-over to here. We also note how long we only waited, to take it off Processor.</p><pre tabindex="0">device.wait_for_fences(&amp;[self.finished_fence], true, u64::MAX)?;
+let finished = Instant::now();
+// …
+let submit_to_finished = finished - before_submit;
+// …
+waited: finished - after_submit,</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L163-L170">picture.rs, lines 163 to 170</a></li>
+<li><h3 tabindex="-1">bench adds it up</h3><p><b>Whole frame</b> is Processor plus Submit to finished, added up for each frame. So the medians may not add up exactly. The hand-over is in both, so the total is a little too high, never too low. That makes it safe to judge our goal by: 10,000 moving shapes in 4 ms on your Mac.</p><pre tabindex="0">add_row("Whole frame", |frame| {
+    Some(frame.processor + frame.submit_to_finished)
+});</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/bench.rs#L39-L43">bench.rs, lines 39 to 43</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/bench.rs#L62-L67">bench.rs, lines 62 to 67</a>. The goal is in <a href="https://github.com/grodier/groundwork/issues/16">#16</a>.</li>
+</ol>
+</div></div></div></header>
+
+<section class="band"><div class="in"><h2>The window starts the next frame early</h2>
+<p><code>bench</code> finishes one frame before it starts the next, so its times are easy to add up. In the window that would waste time: the chip would have nothing to do while we got the next frame ready. So the window has two sets of what we write for a frame, such as the list and the buffer of boxes. We write one frame while the chip draws the one before.</p>
+<figure class="wide"><svg viewBox="0 0 364 150" role="img" aria-label="Our program writes frames 1, 2 and 3 with waits between them, while the graphics chip draws frames 1 and 2 a little later" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="13" text-anchor="middle">
+<text x="5" y="16" text-anchor="start" font-weight="700">Our program</text><text x="5" y="90" text-anchor="start" font-weight="700">Graphics chip</text>
+<g stroke="currentColor" stroke-width="1.5"><rect x="5" y="24" width="60" height="34" fill="var(--soft)"/><rect x="65" y="24" width="60" height="34" fill="none" stroke-dasharray="5 4"/><rect x="125" y="24" width="60" height="34" fill="var(--mag)"/><rect x="185" y="24" width="60" height="34" fill="none" stroke-dasharray="5 4"/><rect x="245" y="24" width="60" height="34" fill="var(--soft)"/><rect x="65" y="98" width="110" height="34" fill="var(--soft)"/><rect x="185" y="98" width="110" height="34" fill="var(--mag)"/></g>
+<text x="35" y="46">frame 1</text><text x="95" y="46">wait</text><text x="155" y="46" fill="var(--bg)">frame 2</text><text x="215" y="46">wait</text><text x="275" y="46">frame 3</text><text x="120" y="120">frame 1</text><text x="240" y="120" fill="var(--bg)">frame 2</text>
+</svg><figcaption>Frames 1 and 3 share one set, and frame 2 has the other. Here the waits are for the screen. Not to scale.</figcaption></figure>
+<p style="margin-top:14px">It has a cost: when we ask for a frame’s Graphics time, the chip hasn’t finished that frame. So the window shows Graphics for an earlier one, the last to use the same set. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L52-L55">window.rs, lines 52 to 55</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L220-L228">window.rs, lines 220 to 228</a></p>
+<p>It doesn’t show Submit to finished or Whole frame at all. With two frames under way at once, they’d include time spent behind the other frame.</p></div></section>
+
+<section class="band sea"><div class="in"><h2>Where the window waits</h2>
+<p>In the window, Processor is the time for one trip round the loop, less these five waits. Copying new letters to the chip is a short wait that does count. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L163-L166">app’s lib.rs, lines 163 to 166</a></p>
+<ol class="waits">
+<li><b>For the chip to finish with this set.</b> Otherwise we’d change a list the chip is still reading. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L198-L200">window.rs, lines 198 to 200</a></li>
+<li><b>For a free image to draw into.</b> The screen may still be showing them. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L202-L210">window.rs, lines 202 to 210</a></li>
+<li><b>Before replacing the picture of the letters.</b> Only when a new letter appears, because the other frame may be using the old one. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L236-L239">window.rs, lines 236 to 239</a></li>
+<li><b>While handing the image to the screen.</b> It may have to wait for the screen too. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L292-L300">window.rs, lines 292 to 300</a></li>
+<li><b>When the window changes size.</b> Both frames must finish before we replace the images. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L184-L192">window.rs, lines 184 to 192</a></li>
+</ol>
+<p>When our program and the chip are both quick, it’s the screen that holds things up. We ask it to show our images in order, one for each refresh, so that you never see half of one frame and half of the next. A screen that refreshes 120 times a second takes one every 8.3 ms, however fast we are. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L341">window.rs, line 341</a> and <a class="src" href="https://github.com/KhronosGroup/Vulkan-Docs/blob/a90b847417076ab675abc2cbb582a930a6d5f770/chapters/VK_KHR_surface/wsi.adoc#L4451-L4459">Vulkan on this setting, called FIFO</a></p>
+<p>Fetching keys and mouse movements from the system doesn’t count either. On the Mac, that call blocks for as long as you drag the window’s edge. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L98-L101">app’s lib.rs, lines 98 to 101</a></p></div></section>
+
+<section class="band"><div class="in"><h2>Why Graphics can say “n/a”</h2>
+<p>The chip counts ticks, and Vulkan says how many nanoseconds one tick lasts. We take the start from the end and multiply. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/graphics_timer.rs#L108-L123">graphics_timer.rs, lines 108 to 123</a> and <a class="src" href="https://github.com/KhronosGroup/Vulkan-Docs/blob/a90b847417076ab675abc2cbb582a930a6d5f770/chapters/limits.adoc#L797-L799">Vulkan on ticks</a></p>
+<p>Not every chip or driver gets this right, so we drop a time when:</p>
+<ul class="waits"><li>the chip has no clock we can read <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/graphics_timer.rs#L15-L20">graphics_timer.rs, lines 15 to 20</a></li><li>either reading is missing or zero, or the end comes before the start</li><li>it’s longer than the frame can have taken by our own clock, so the chip’s clock must be wrong</li><li>in the window, the frame is more than a second old, such as after minimising</li></ul>
+<p>With no times left, you see “n/a”. KosmicKrisp, the Mac’s driver, gives none in versions 26.0 and 26.1, says <a href="https://github.com/grodier/groundwork/pull/65">#65</a>, which read its source. Whole frame doesn’t need the chip’s clock. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/graphics_timer.rs#L73-L95">graphics_timer.rs, lines 73 to 95</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L220-L228">window.rs, lines 220 to 228</a></p></div></section>
+
+<section class="band sea"><div class="in"><h2>Reading your own numbers</h2>
+<p>The window shows the latest of each time, and the worst in the last second. <code>bench</code> shows the median and the worst of 300 frames, so it’s the better one to judge by. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/tools/src/frame_times.rs#L33-L34">frame_times.rs, lines 33 to 34</a></p>
+<ul class="waits"><li><b>Processor is high:</b> our Rust code is slow, for example at copying 10,000 boxes, or the driver is slow to take the list.</li><li><b>Graphics is high:</b> the chip has too much to draw, or too many pixels to fill. In <code>bench</code>, a smaller <code style="white-space:nowrap">--size</code> tells you which: it helps only with pixels.</li><li><b>Submit to finished is much higher than Graphics:</b> the time probably goes on starting the chip and waking our program up again.</li><li><b>Only the worst is high:</b> one frame was slow, perhaps because the computer was busy. The median is the middle one, so one slow frame hardly moves it.</li></ul></div></section>
+
+<section class="band"><div class="in"><h2>Try it</h2><p>Your screen refreshes 120 times a second. The window says Processor 1.0 ms and Graphics 2.0 ms. How long does one trip round the loop take?</p>
+<details><summary>Show the answer</summary><p>About 8.3 ms. The work takes 3 ms at most, and the rest is spent waiting for the screen. That’s why the window can feel exactly the same with 10 shapes or 10,000, until one of the two times goes over 8.3 ms. It’s also why the goal is judged with <code>bench</code>, which never waits for a screen.</p></details></div></section>
+
+<footer class="band"><div class="in"><p>Written 31 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/9212b576165cf2b24c029f13298ec6e884446989">9212b57</a>. Covers <code>crates/app/src/lib.rs</code>, <code>crates/groundwork/src/bench.rs</code>, <code>crates/render/src/graphics_timer.rs</code>, <code>crates/render/src/picture.rs</code>, <code>crates/render/src/window.rs</code>, <code>crates/tools/src/frame_times.rs</code>.</p>
+<p>The Vulkan facts come from the source of its official specification, as it was on <a href="https://github.com/KhronosGroup/Vulkan-Docs/commit/a90b847417076ab675abc2cbb582a930a6d5f770">29 December 2026</a>. Nothing here was run on a Mac.</p>
+<p><a href="index.html">All pages</a></p></div></footer>
+
+<script type="application/json" id="learn">{"question": "What do the frame times measure, and when does our program wait for the graphics chip?", "written": "2026-12-31", "kind": "engine", "commits": {"9212b576165cf2b24c029f13298ec6e884446989": ["crates/app/src/lib.rs", "crates/groundwork/src/bench.rs", "crates/render/src/graphics_timer.rs", "crates/render/src/picture.rs", "crates/render/src/window.rs", "crates/tools/src/frame_times.rs"]}}</script>
+<script>{
+const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')],parts=[...document.querySelectorAll('[data-step]')];
+let current=1;
+const show=step=>{
+  current=step;
+  steps.forEach((item,i)=>item.hidden=i+1!==step);
+  parts.forEach(part=>part.style.opacity=+part.dataset.step===step?1:.25);
+  byId('position').textContent=`Step ${step} of ${steps.length}`;
+  byId('back').disabled=step===1;byId('next').disabled=step===steps.length;
+};
+const move=by=>{show(current+by);steps[current-1].querySelector('h3').focus({preventScroll:true})};
+byId('back').onclick=()=>move(-1);byId('next').onclick=()=>move(1);
+byId('back').parentElement.hidden=false;show(1);
+}</script>
+
+</body></html>

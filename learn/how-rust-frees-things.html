@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How Rust decides when to free things</title>
+<meta name="claude:search" content="For a programmer who knows Go or JavaScript: how Rust frees memory and other resources without a garbage collector. Five steps close groundwork's picture renderer and watch the count of what still uses the graphics chip fall to zero. It covers ownership, Drop, Rc, take, early returns, and what Rust can't know about Vulkan.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.sea{background:var(--sea)}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 4px}h3:focus{outline:0}
+p{max-width:66ch;margin:0 0 14px}.lead{font-size:20px}
+a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+figure{margin:0}svg{width:100%;max-width:430px;height:auto;display:block}figcaption{font-size:15px;margin-top:8px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:20px}
+pre{margin:0;padding:10px 12px;background:var(--soft);overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace}.src{font-size:14px}
+.controls{display:flex;gap:10px;align-items:center;margin-bottom:18px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){[data-step]{transition:opacity .25s}}
+</style></head><body>
+
+<header class="band sea"><div class="in"><h1>How Rust decides when to free things</h1>
+<p class="lead">Most values have one owner. When the owner goes away, Rust frees the value there and then. The compiler works out where that is, so there’s no garbage collector, and no <code>defer</code> to forget.</p>
+<div class="two">
+<figure><svg viewBox="0 0 364 372" role="img" aria-label="The parts of the picture renderer on the left all point to one Gpu on the right, which points to Vulkan. A count beside the Gpu falls from 8 to 0" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" text-anchor="middle">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect x="5" y="5" width="180" height="362" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="95" y="26" font-weight="700">PictureRenderer</text>
+<g data-step="1"><text x="275" y="40">close(self)</text><path d="M228 36H188" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g stroke="currentColor" stroke-width="1.5" fill="var(--bg)"><g data-step="2"><rect x="17" y="38" width="156" height="34"/></g><g data-step="3"><rect x="17" y="88" width="156" height="34"/><rect x="17" y="128" width="156" height="50"/><rect x="17" y="184" width="156" height="34"/><rect x="17" y="224" width="156" height="34"/><rect x="17" y="264" width="156" height="34"/></g><g data-step="4"><rect x="17" y="318" width="156" height="38" fill="var(--mag)"/></g></g>
+<text data-step="2" x="95" y="60">finished_fence</text>
+<g data-step="3"><text x="95" y="110">gpu</text><text x="95" y="149">scene_renderer</text><text x="95" y="168" font-size="12">and its 2 buffers</text><text x="95" y="206">image</text><text x="95" y="246">depth</text><text x="95" y="286">timer</text></g>
+<text data-step="4" x="95" y="342" fill="var(--bg)">last_frame</text>
+<g data-step="3" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M173 105L240 176" marker-end="url(#arrow)"/><path d="M173 153L240 184" marker-end="url(#arrow)"/><path d="M173 201L240 193" marker-end="url(#arrow)"/><path d="M173 241L240 202" marker-end="url(#arrow)"/><path d="M173 281L240 211" marker-end="url(#arrow)"/></g>
+<path data-step="4" d="M173 336L248 222" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/>
+<g><rect x="242" y="164" width="116" height="56" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/><text x="300" y="187" font-weight="700">Gpu</text><text x="300" y="207" id="count">counted by 8</text></g>
+<g data-step="5"><path d="M300 220V288" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="242" y="290" width="116" height="44" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/><text x="300" y="317" font-weight="700">Vulkan</text></g>
+</svg><figcaption>What <code>picture</code> holds when it has finished drawing. An arrow means “keeps this open”. The parts are in the order they go, which isn’t quite their order in the struct.</figcaption></figure>
+<div>
+<div class="controls" hidden><button id="back">Back</button><button id="next">Next</button><span id="position" aria-live="polite"></span></div>
+<ol class="steps">
+<li><h3 tabindex="-1">close takes the renderer away</h3><p>Its first parameter is <code>self</code>, not <code>&amp;self</code>. So the caller gives the renderer up instead of lending it. <code>drop</code> is a function that takes a value and does nothing with it, so its owner ends right there.</p><pre tabindex="0">pub fn close&lt;T&gt;(self, result: Result&lt;T&gt;) -&gt; Result&lt;T&gt; {
+    let messages = self.messages.clone();
+    drop(self);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L117-L123">picture.rs, lines 117 to 123</a></li>
+<li><h3 tabindex="-1">Its own clean-up runs first</h3><p>A type can say what to do just before it goes, by having a <code>Drop</code>. You never call it yourself. Rust does, even when you end a value early with the <code>drop</code> function from step 1. The renderer’s destroys the one thing that nothing else looks after, a flag called a fence.</p><pre tabindex="0">impl Drop for PictureRenderer {
+    fn drop(&amp;mut self) {
+        unsafe { self.gpu.device.destroy_fence(self.finished_fence, None) };</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L229-L233">picture.rs, lines 229 to 233</a></li>
+<li><h3 tabindex="-1">Then its fields, from top to bottom</h3><p>Rust drops a struct’s fields in the order they’re written. Each part has its own <code>Drop</code>, so an image destroys itself and frees its memory. Every part also holds a counted handle to one shared <code>Gpu</code>, our line to the graphics chip. As each part goes, the count falls: 8, 7, 4, 3, 2, 1. <code>scene_renderer</code> takes off three: one for itself and one for each of its buffers.</p><pre tabindex="0">impl Drop for Image {
+    fn drop(&amp;mut self) {
+        unsafe {
+            self.gpu.device.destroy_image_view(self.view, None);
+            self.gpu.device.destroy_image(self.handle, None);
+            self.gpu.device.free_memory(self.memory, None);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L40-L51">picture.rs, lines 40 to 51</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L459-L467">gpu.rs, lines 459 to 467</a></li>
+<li><h3 tabindex="-1">The last one closes the Gpu</h3><p><code>last_frame</code> holds the buffer of boxes, and the only handle left. When that goes, the count reaches 0, and only then does the <code>Gpu</code> close its line to the chip.</p><pre tabindex="0">impl Drop for Gpu {
+    fn drop(&amp;mut self) {
+        unsafe {
+            self.device.destroy_command_pool(self.command_pool, None);
+            self.device.destroy_device(None);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L202-L209">gpu.rs, lines 202 to 209</a></li>
+<li><h3 tabindex="-1">And that closes Vulkan</h3><p>The <code>Gpu</code> held the last counted handle to <code>Vulkan</code>, our connection to the library. So that closes last. We only wrote the order inside each <code>Drop</code>. The rest comes from the order of the fields, and from who holds what.</p><pre tabindex="0">impl Drop for Vulkan {
+    fn drop(&amp;mut self) {
+        // …
+            self.instance.destroy_instance(None);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L112-L120">gpu.rs, lines 112 to 120</a></li>
+</ol>
+</div></div></div></header>
+
+<section class="band"><div class="in"><h2>If you come from Go or JavaScript</h2>
+<p>There, a garbage collector frees memory at some point after you stop using it. That’s no good for a file or a graphics chip’s memory, so you close those yourself, with <code>defer f.Close()</code> or <code>finally</code>, every time you use one.</p>
+<p>In Rust you write the closing once, in the type, and it runs for everyone who uses it. Memory works in the same way. A <code>Vec</code>, Rust’s growable list, frees its memory when its owner goes. <a class="src" href="https://doc.rust-lang.org/book/ch15-03-drop.html">The Rust book on Drop</a></p></div></section>
+
+<section class="band sea"><div class="in"><h2>Lending and giving away</h2>
+<p>The rules are short: each value has one owner, and it’s freed when that owner goes. <a class="src" href="https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-rules">The Rust book’s three rules</a></p>
+<p>So a function’s parameters tell you who frees what. <code>&amp;</code> and <code>&amp;mut</code> borrow, and the caller still owns the value afterwards. With neither, the function takes it, unless it’s something small like a number, which is copied. <code>draw(&amp;mut self, …)</code> borrows the renderer, and <code>close(self, …)</code> takes it. If you draw after closing, the program doesn’t compile:</p>
+<pre tabindex="0">6 |     renderer.close(result).unwrap();
+  |              ------------- `renderer` moved due to this method call
+7 |     renderer.draw(&amp;[], &amp;camera).unwrap();
+  |     ^^^^^^^^ value borrowed here after move</pre>
+<p style="margin-top:14px">In Go, using a closed file is an error you find when the program runs. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L112">picture.rs, line 112</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L119">picture.rs, line 119</a></p>
+<h2 style="margin-top:28px">Taking something out of a struct</h2>
+<p>You can’t give away a field of a struct you’ve only borrowed, because that would leave a hole in it. So a field that comes and goes is an <code>Option</code>, which is either <code>Some(value)</code> or <code>None</code>. <code>take()</code> gives you the value and leaves <code>None</code> behind.</p>
+<pre tabindex="0">let frame =
+    self.scene_renderer
+        .prepare(self.last_frame.take(), entities, camera, self.extent)?;</pre>
+<p style="margin-top:14px"><code>prepare</code> now owns the last frame. If its buffer is big enough, the new frame uses it again. If not, the old one is freed as <code>prepare</code> returns, without a line of code to say so. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/picture.rs#L128-L130">picture.rs, lines 128 to 130</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/scene.rs#L257-L265">scene.rs, lines 257 to 265</a></p></div></section>
+
+<section class="band"><div class="in"><h2>Sharing one thing</h2>
+<p>The <code>Gpu</code> has many users, and none of them is clearly the last. For that there’s <code>Rc</code>, short for “reference counted”. <code>.clone()</code> on an <code>Rc</code> copies the handle and adds one to the count. The <code>Gpu</code> itself isn’t copied. Dropping a handle takes one off, and the last one frees the value. The compiler can’t tell which handle will go last, so the count is kept while the program runs. <a class="src" href="https://doc.rust-lang.org/book/ch15-04-rc.html">The Rust book on Rc</a></p>
+<pre tabindex="0">let mut image = Image {
+    gpu: self.clone(),</pre>
+<p style="margin-top:14px">It has one trap. If two things hold counted handles to each other, neither count ever reaches 0, and neither is freed. Ours only point one way: from an image to the <code>Gpu</code>, and from there to <code>Vulkan</code>. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L295-L297">gpu.rs, lines 295 to 297</a> and <a class="src" href="https://doc.rust-lang.org/book/ch15-06-reference-cycles.html">the Rust book on cycles</a></p></div></section>
+
+<section class="band sea"><div class="in"><h2>When something fails halfway</h2>
+<p>In Rust, <code>?</code> returns early if there’s an error. Everything made so far still has an owner, and those owners end when the function does. So it’s all freed. Variables go newest first, unlike a struct’s fields. This test makes an image and a buffer, then fails on purpose. Vulkan’s checker finds nothing left behind.</p>
+<pre tabindex="0">fn drawing_that_fails_partway_leaves_nothing_behind() {
+    let error = error_after(|gpu| {
+        let _image = create_pixel(gpu)?;
+        let _buffer = gpu.create_buffer(4, vk::BufferUsageFlags::TRANSFER_DST)?;
+        Err("stopped partway".into())
+    });
+    assert_eq!(error, "stopped partway");</pre>
+<p style="margin-top:14px"><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L532-L540">gpu.rs, lines 532 to 540</a> and <a class="src" href="https://doc.rust-lang.org/reference/destructors.html">the Rust reference on what’s dropped when</a></p></div></section>
+
+<section class="band"><div class="in"><h2>What Rust can’t know</h2>
+<p>To Rust, a Vulkan image is only a number. Rust knows when our <code>Image</code> goes away, but two things are still up to us:</p>
+<p><b>Writing each <code>Drop</code>.</b> Forget one, and the thing is never destroyed. In debug builds, Vulkan’s checker reports it when the device closes, and our commands turn that into an error. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/gpu.rs#L520-L530">gpu.rs, lines 520 to 530</a></p>
+<p><b>Making sure the chip has finished.</b> Rust frees a value when our program is done with it, but the chip may still be reading. So before the window’s images go, we wait for the chip. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L377-L390">window.rs, lines 377 to 390</a></p></div></section>
+
+<section class="band sea"><div class="in"><h2>Try it</h2><p>In <code>PictureRenderer</code>, the field <code>gpu</code> comes before <code>image</code>, so Rust drops it first. Why is the device still open when <code>image</code> destroys itself?</p>
+<details><summary>Show the answer</summary><p>Dropping the field <code>gpu</code> only takes one off the count. <code>image</code> has a handle of its own, and it keeps the <code>Gpu</code> open until its clean-up has run. Without <code>Rc</code>, only one of the two could own the <code>Gpu</code>.</p></details></div></section>
+
+<footer class="band"><div class="in"><p>Written 31 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/9212b576165cf2b24c029f13298ec6e884446989">9212b57</a>. Covers <code>crates/render/src/gpu.rs</code>, <code>crates/render/src/picture.rs</code>, <code>crates/render/src/scene.rs</code>, <code>crates/render/src/window.rs</code>.</p>
+<p>The Rust facts come from the official book and reference for Rust 1.101. The order of the steps was recorded on Linux by a stand-in for the Vulkan library that wrote down every call <code>picture</code> made. Nothing was run on a Mac.</p>
+<p><a href="index.html">All pages</a></p></div></footer>
+
+<script type="application/json" id="learn">{"question": "How does Rust decide when something is freed?", "written": "2026-12-31", "kind": "engine", "commits": {"9212b576165cf2b24c029f13298ec6e884446989": ["crates/render/src/gpu.rs", "crates/render/src/picture.rs", "crates/render/src/scene.rs", "crates/render/src/window.rs"]}}</script>
+<script>{
+const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')],parts=[...document.querySelectorAll('[data-step]')];
+let current=1;
+const show=step=>{
+  current=step;
+  steps.forEach((item,i)=>item.hidden=i+1!==step);
+  parts.forEach(part=>part.style.opacity=+part.dataset.step===step?1:.25);
+  byId('position').textContent=`Step ${step} of ${steps.length}`;
+  byId('back').disabled=step===1;byId('next').disabled=step===steps.length;
+};
+const move=by=>{show(current+by);steps[current-1].querySelector('h3').focus({preventScroll:true})};
+byId('back').onclick=()=>move(-1);byId('next').onclick=()=>move(1);
+byId('back').parentElement.hidden=false;show(1);
+}</script>
+<script>{const count=document.getElementById('count'),says=['counted by 8','counted by 8','8, 7, 4, 3, 2, 1','1, then 0','closed'];const update=()=>count.textContent=says[[...document.querySelectorAll('.steps>li')].findIndex(item=>!item.hidden)];for(const id of ['back','next'])document.getElementById(id).addEventListener('click',update)}</script>
+</body></html>
