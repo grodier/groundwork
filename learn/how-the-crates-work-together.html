@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How the crates work together</title>
+<meta name="claude:search" content="Shows how the groundwork engine is split into crates and what passes between them. Seven steps follow the open command, from the words you type to a frame on the screen. Then it compares list, picture and bench, says what each crate owns, and explains why whole lists cross between crates once a frame.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.sea{background:var(--sea)}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 4px}h3:focus{outline:0}
+p{max-width:66ch;margin:0 0 14px}.lead{font-size:20px}
+a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+figure{margin:0}svg{width:100%;max-width:430px;height:auto;display:block}figcaption{font-size:15px;margin-top:8px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:20px}
+pre{margin:0;padding:10px 12px;background:var(--soft);overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace}.src{font-size:14px}
+.controls{display:flex;gap:10px;align-items:center;margin-bottom:18px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){[data-step]{transition:opacity .25s}}
+.rows{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin:0}.rows>div{border-top:2px solid var(--ink);padding-top:8px}.rows p{margin:0}</style></head><body>
+
+<header class="band sea"><div class="in"><h1>How the crates work together</h1>
+<p class="lead"><code>groundwork</code> reads your command and passes a scene from crate to crate. <code>world</code> loads it, <code>app</code> keeps it moving in a window, and <code>render</code> draws it. <code>tools</code> does the small jobs around them.</p>
+<div class="two">
+<figure><svg viewBox="0 0 364 396" role="img" aria-label="groundwork at the top, world and tools below it on each side, app in the middle and render at the bottom, joined by arrows that show what passes between them" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="13" text-anchor="middle">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="1.5"><rect x="92" y="28" width="180" height="50"/><rect x="5" y="136" width="96" height="50"/><rect x="263" y="136" width="96" height="50"/><rect x="117" y="222" width="130" height="50"/><rect x="92" y="340" width="180" height="50"/></g>
+<g font-weight="700" font-size="16"><text x="182" y="49">groundwork</text><text x="53" y="157">world</text><text x="311" y="157">tools</text><text x="182" y="243">app</text><text x="182" y="361">render</text></g>
+<text x="182" y="67">your commands</text><text x="53" y="175">scene files</text><text x="311" y="175">small jobs</text><text x="182" y="261">window, loop</text><text x="182" y="379">drawing</text>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<path data-step="1" d="M182 6V26" marker-end="url(#arrow)"/>
+<path data-step="2" d="M112 78L62 134" marker-end="url(#arrow)"/><path data-step="2" d="M84 134L132 80" marker-end="url(#arrow)"/>
+<path data-step="3" d="M256 78L312 134" marker-end="url(#arrow)"/><path data-step="3" d="M284 134L228 80" marker-end="url(#arrow)"/>
+<path data-step="4" d="M182 78V220" marker-end="url(#arrow)"/>
+<path data-step="6" d="M249 238H290V188" marker-end="url(#arrow)"/><path data-step="5" d="M332 186V256H249" marker-end="url(#arrow)"/>
+<path data-step="5" d="M166 272V338" marker-end="url(#arrow)"/><path data-step="6" d="M152 272V338" marker-end="url(#arrow)"/><path data-step="6" d="M212 340V274" marker-end="url(#arrow)"/>
+<path data-step="7" d="M205 222V80" stroke-dasharray="5 4" marker-end="url(#arrow)"/></g>
+<text data-step="1" x="192" y="17" text-anchor="start">open boxes.json</text>
+<text data-step="2" x="46" y="106">scene</text>
+<text data-step="3" x="322" y="106">shapes</text>
+<text data-step="4" x="174" y="116" text-anchor="end">entities</text><text data-step="4" x="174" y="132" text-anchor="end">camera</text>
+<text data-step="6" x="311" y="216" font-size="12">times</text><text data-step="5" x="336" y="272">text</text>
+<text data-step="6" x="144" y="302" text-anchor="end">entities, camera</text><text data-step="5" x="144" y="318" text-anchor="end">text</text><text data-step="6" x="221" y="310" text-anchor="start">times, or an error</text>
+<text data-step="7" x="213" y="176" text-anchor="start">done</text>
+</svg><figcaption>What passes between the crates when you run <code>open</code>.</figcaption></figure>
+<div>
+<div class="controls" hidden><button id="back">Back</button><button id="next">Next</button><span id="position" aria-live="polite"></span></div>
+<ol class="steps">
+<li><h3 tabindex="-1">You type a command</h3><p><code>groundwork</code> is the only crate that knows about commands. It checks the words you typed, then calls one function for each command. That function connects the other crates.</p><pre tabindex="0">["open", scene, options @ ..] if !scene.starts_with('-') =&gt; {
+    let options = parse_open_options(options).map_err(Problem::Usage)?;
+    open(scene, options).map_err(Problem::Failed)?;
+}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L85-L88">main.rs, lines 85 to 88</a></li>
+<li><h3 tabindex="-1">world loads the scene</h3><p>It reads the file, checks it, and returns a <code>Scene</code>: a list of entities and a list of viewpoints. From here on, nothing else needs to know that the scene came from a JSON file.</p><pre tabindex="0">let mut scene = world::read_scene(Path::new(scene_file))?;</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L176">main.rs, line 176</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/world/src/lib.rs#L9-L12">world’s lib.rs, lines 9 to 12</a></li>
+<li><h3 tabindex="-1">tools adds shapes, if you ask</h3><p>With <code>--add-shapes</code>, <code>tools</code> puts more boxes at the end of the scene’s own list. It returns an <code>AddedShapes</code>, which remembers how each one moves. To every other crate they’re ordinary entities.</p><pre tabindex="0">let added_shapes = AddedShapes::add_to(
+    &amp;mut scene.entities,
+    added_shape_count,
+    &amp;scene.viewpoints[0],</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L195-L200">main.rs, lines 195 to 200</a></li>
+<li><h3 tabindex="-1">app takes over</h3><p><code>groundwork</code> hands over the entities, the shapes’ movements and a camera at your viewpoint. <code>app</code> opens the window and starts <code>render</code>. The call doesn’t return until you quit.</p><pre tabindex="0">app::run(&amp;mut scene.entities, &amp;added_shapes, camera)</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L184">main.rs, line 184</a>. How the two share one window has <a href="how-app-and-render-share-a-window.html">its own page</a>.</li>
+<li><h3 tabindex="-1">Each frame, app gets things ready</h3><p>It reads the keys and mouse and moves the camera. It asks <code>tools</code> to move the added shapes and to lay out the frame times as text. <code>app</code> passes that text on to <code>render</code> without looking inside.</p><pre tabindex="0">added_shapes.move_to(started - opened, entities);
+let text = frame_times.text(started);
+let pixels_per_point = window.pixel_density();
+if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L126-L161">app’s lib.rs, lines 126 to 161</a></li>
+<li><h3 tabindex="-1">Then render draws it</h3><p>One call passes everything in the scene, the camera and the window’s size. <code>render</code> answers with how long it waited and how long the graphics chip worked on an earlier frame. <code>app</code> gives those to <code>tools</code>, for the text in a later frame. Then it starts on the next frame.</p><pre tabindex="0">if let Some(times) = renderer.draw(entities, &amp;camera, width, height)? {
+    let finished = Instant::now();
+    frame_times.add(finished, finished - started - times.waited, times.graphics);</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L162-L166">app’s lib.rs, lines 162 to 166</a></li>
+<li><h3 tabindex="-1">You quit, or something fails</h3><p>Once the window is open, <code>app</code> closes <code>render</code> either way and returns to <code>groundwork</code>. An error from any crate travels back up the same path, and only <code>groundwork</code> prints it. In Rust, <code>?</code> does Go’s <code>if err != nil { return err }</code>.</p><pre tabindex="0">Err(Problem::Failed(error)) =&gt; {
+    eprintln!("{error}");
+    ExitCode::FAILURE
+}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L58-L67">app’s lib.rs, lines 58 to 67</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L64-L74">main.rs, lines 64 to 74</a></li>
+</ol>
+</div></div></div></header>
+
+<section class="band"><div class="in"><h2>The other commands use the same parts</h2>
+<p>What changes is who runs the frames.</p>
+<div class="rows">
+<div><h3><code>open</code></h3><p><code>app</code> runs them, one after another, until you quit.</p></div>
+<div><h3><code>picture</code></h3><p>There’s only one. <code>groundwork</code> asks <code>render</code> for it, then gives the pixels to <code>tools</code> to save as a PNG. <code>app</code> isn’t used. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L268-L269">main.rs, lines 268 to 269</a></p></div>
+<div><h3><code>bench</code></h3><p><code>groundwork</code> runs 310 of them itself with no window, and leaves the first 10 out of the times. Without <code>--size</code>, it draws at your main display’s size. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/bench.rs#L10-L11">bench.rs, lines 10 to 11</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/bench.rs#L45-L50">bench.rs, lines 45 to 50</a></p></div>
+<div><h3><code>list</code></h3><p>None. It reads the scene with <code>world</code> and prints it. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L113-L130">main.rs, lines 113 to 130</a></p></div>
+</div></div></section>
+
+<section class="band sea"><div class="in"><h2>What each crate keeps to itself</h2>
+<p>Each borrowed library is used in one crate, so we can swap it without touching the rest. <a href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/CLAUDE.md">CLAUDE.md</a> has the rule and its three exceptions.</p>
+<div class="rows">
+<div><h3>world</h3><p>What a scene is, and reading its file. It uses <code>serde</code> and <code>serde_json</code> to read JSON.</p></div>
+<div><h3>render</h3><p>Everything drawn, and timing the graphics chip. It uses <code>ash</code> to call Vulkan.</p></div>
+<div><h3>app</h3><p>The window, keys, mouse and main loop. It uses <code>sdl3</code>.</p></div>
+<div><h3>tools</h3><p>PNG files, the added shapes and the text for frame times. It uses <code>png</code> and <code>egui</code>. What <code>egui</code> lays out is one of the exceptions: <code>render</code> uses it too, to draw it.</p></div>
+<div><h3>groundwork</h3><p>The commands and their messages. It’s the program you run.</p></div>
+</div>
+<p style="margin-top:18px">A list says who may use which library, and a sixth crate, <code>crate-rules</code>, checks it on every PR. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/Cargo.toml#L21-L33">Cargo.toml, lines 21 to 33</a></p></div></section>
+
+<section class="band"><div class="in"><h2>Whole lists, once a frame</h2>
+<p><code>app</code> doesn’t ask <code>render</code> to draw a box 10,000 times. It passes the whole list in one call, and <code>render</code> decides how to draw it.</p>
+<p>The list isn’t copied on the way. <code>&amp;</code> in Rust means “lend”, much like passing a slice in Go, but it also says what the borrower may do:</p>
+<pre tabindex="0">pub fn run(
+    entities: &amp;mut [Entity],
+    added_shapes: &amp;AddedShapes,
+    start: Camera,</pre>
+<p style="margin-top:14px"><code>&amp;mut</code> lends the entities so that <code>app</code> can change them, which it does to move the added shapes. Plain <code>&amp;</code> lends something to read only. With neither, the camera is given away, and <code>open</code> can’t use it again. <code>render</code> gets the same entities with a plain <code>&amp;</code>, so the compiler stops it from moving anything. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L24-L28">app’s lib.rs, lines 24 to 28</a> and <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/render/src/window.rs#L156-L162">window.rs, lines 156 to 162</a></p></div></section>
+
+<section class="band sea"><div class="in"><h2>Try it</h2><p><code>bench</code> opens no window and runs its own frames. So why does it still call <code>app</code>?</p>
+<details><summary>Show the answer</summary><p>To find out how big your main display is. Only <code>app</code> may use SDL, the window library, so it’s the only crate that can ask. If you give <code>--size</code>, <code>bench</code> never calls it. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L310-L313">main.rs, lines 310 to 313</a></p></details></div></section>
+
+<footer class="band"><div class="in"><p>Written 31 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/9212b576165cf2b24c029f13298ec6e884446989">9212b57</a>. Covers <code>Cargo.toml</code>, <code>crates/app/src/lib.rs</code>, <code>crates/groundwork/src/bench.rs</code>, <code>crates/groundwork/src/main.rs</code>, <code>crates/render/src/window.rs</code>, <code>crates/world/src/lib.rs</code>.</p>
+
+<p><a href="index.html">All pages</a></p></div></footer>
+
+<script type="application/json" id="learn">{"question": "How do the crates work together when you run open, picture or bench?", "written": "2026-12-31", "kind": "engine", "commits": {"9212b576165cf2b24c029f13298ec6e884446989": ["Cargo.toml", "crates/app/src/lib.rs", "crates/groundwork/src/bench.rs", "crates/groundwork/src/main.rs", "crates/render/src/window.rs", "crates/world/src/lib.rs"]}}</script>
+<script>{
+const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')],parts=[...document.querySelectorAll('[data-step]')];
+let current=1;
+const show=step=>{
+  current=step;
+  steps.forEach((item,i)=>item.hidden=i+1!==step);
+  parts.forEach(part=>part.style.opacity=+part.dataset.step===step?1:.25);
+  byId('position').textContent=`Step ${step} of ${steps.length}`;
+  byId('back').disabled=step===1;byId('next').disabled=step===steps.length;
+};
+const move=by=>{show(current+by);steps[current-1].querySelector('h3').focus({preventScroll:true})};
+byId('back').onclick=()=>move(-1);byId('next').onclick=()=>move(1);
+byId('back').parentElement.hidden=false;show(1);
+}</script>
+
+</body></html>
