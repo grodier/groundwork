@@ -26,7 +26,7 @@ pub fn draw_frames(
 ) -> Result<(String, Vec<TimedFrame>), Box<dyn Error>> {
     let mut renderer = PictureRenderer::new(width, height)?;
     let driver = renderer.driver().to_owned();
-    let draw = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
+    let time_frame = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
         // The shapes move by the same amount however long a frame takes, so that every run draws
         // the same frames.
@@ -44,7 +44,7 @@ pub fn draw_frames(
     };
     let frames = (0..)
         .take(WARM_UP_FRAMES + TIMED_FRAMES)
-        .map(draw)
+        .map(time_frame)
         .collect::<Result<Vec<_>, _>>();
     let mut frames = renderer.close(frames)?;
     Ok((driver, frames.split_off(WARM_UP_FRAMES)))

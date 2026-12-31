@@ -8,8 +8,8 @@ const BOB_METRES: f64 = 0.5;
 /// No corner gets this far from the middle of its shape's path, as the farthest is
 /// √(0.5² + 0.5² + 1²) metres away.
 const REACH_METRES: f64 = 1.25;
-const NEAREST_METRES: f64 = 10.0;
-const WIDTH_TO_HEIGHT: f64 = 4.0 / 3.0;
+const NEAREST_SHAPE_METRES: f64 = 10.0;
+const NARROWEST_PICTURE: f64 = 4.0 / 3.0;
 
 /// Boxes that bob and turn, added to a scene to make it harder to draw.
 pub struct AddedShapes {
@@ -100,8 +100,8 @@ impl Cloud {
         // Moving the pyramid in by this much leaves room for a shape on every side.
         let tip = position + forward * REACH_METRES / (vertical_field_of_view_radians / 2.0).sin();
         let lowest_height = position.y.min(look_at.y) + REACH_METRES;
-        let mut nearest = NEAREST_METRES;
-        let mut farthest = NEAREST_METRES + 7.0 * f64::from(count).cbrt();
+        let mut nearest = NEAREST_SHAPE_METRES;
+        let mut farthest = NEAREST_SHAPE_METRES + 7.0 * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;
         let view_ends_at_ground = (lowest_height - tip.y) / climb_along_top_edge;
         if climb_along_top_edge < 0.0 && view_ends_at_ground > 0.0 {
@@ -111,7 +111,7 @@ impl Cloud {
         Self {
             tip,
             forward,
-            to_right_edge: right * half_height * WIDTH_TO_HEIGHT,
+            to_right_edge: right * half_height * NARROWEST_PICTURE,
             to_top_edge,
             lowest_height,
             nearest,
@@ -123,10 +123,10 @@ impl Cloud {
         let between = |from: f64, to: f64, part: f64| from + (to - from) * part;
         let distance = between(self.nearest.powi(3), self.farthest.powi(3), along).cbrt();
         let middle = self.tip + self.forward * distance;
-        let ground = (self.lowest_height - middle.y) / (self.to_top_edge.y * distance);
-        let has_room_above_ground = ground < 1.0;
+        let ground_in_view = (self.lowest_height - middle.y) / (self.to_top_edge.y * distance);
+        let has_room_above_ground = ground_in_view < 1.0;
         let bottom = if has_room_above_ground {
-            ground.max(-1.0)
+            ground_in_view.max(-1.0)
         } else {
             -1.0
         };

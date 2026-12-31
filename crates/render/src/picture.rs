@@ -45,7 +45,7 @@ pub struct PictureRenderer {
     depth: Image,
     extent: vk::Extent2D,
     commands: vk::CommandBuffer,
-    finished: vk::Fence,
+    finished_fence: vk::Fence,
     timer: Option<GraphicsTimer>,
     last_frame: Option<PreparedFrame>,
 }
@@ -69,12 +69,12 @@ impl PictureRenderer {
     fn start(messages: &ValidationMessages, extent: vk::Extent2D) -> Result<Self> {
         let gpu = Gpu::new(Vulkan::new(messages, &[])?, None)?;
         let vk::Extent2D { width, height } = extent;
-        let sides = 1..=gpu.limits().max_image_dimension2_d;
-        if !sides.contains(&width) || !sides.contains(&height) {
+        let allowed_sides = 1..=gpu.limits().max_image_dimension2_d;
+        if !allowed_sides.contains(&width) || !allowed_sides.contains(&height) {
             return Err(format!(
                 "A picture can't be {width}x{height}. {} draws 1 to {} pixels each way.",
                 gpu.driver,
-                sides.end()
+                allowed_sides.end()
             )
             .into());
         }
@@ -95,7 +95,7 @@ impl PictureRenderer {
             commands: gpu.allocate_command_buffer()?,
             timer: GraphicsTimer::new(&gpu)?,
             last_frame: None,
-            finished: unsafe {
+            finished_fence: unsafe {
                 gpu.device
                     .create_fence(&vk::FenceCreateInfo::default(), None)?
             },
@@ -148,25 +148,25 @@ impl PictureRenderer {
                 timer.stop(commands);
             }
             device.end_command_buffer(commands)?;
-            device.reset_fences(&[self.finished])?;
+            device.reset_fences(&[self.finished_fence])?;
 
             // The graphics chip can start before the call that hands the frame over returns.
-            let handing_over = Instant::now();
+            let before_submit = Instant::now();
             device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default().command_buffer_infos(&[
                     vk::CommandBufferSubmitInfo::default().command_buffer(commands),
                 ])],
-                self.finished,
+                self.finished_fence,
             )?;
-            let handed_over = Instant::now();
-            device.wait_for_fences(&[self.finished], true, u64::MAX)?;
+            let after_submit = Instant::now();
+            device.wait_for_fences(&[self.finished_fence], true, u64::MAX)?;
             let finished = Instant::now();
 
             self.last_frame = Some(frame);
-            let submit_to_finished = finished - handing_over;
+            let submit_to_finished = finished - before_submit;
             Ok(PictureDrawTimes {
-                waited: finished - handed_over,
+                waited: finished - after_submit,
                 submit_to_finished,
                 graphics: match &self.timer {
                     Some(timer) => timer.read(submit_to_finished)?,
@@ -228,6 +228,6 @@ impl PictureRenderer {
 
 impl Drop for PictureRenderer {
     fn drop(&mut self) {
-        unsafe { self.gpu.device.destroy_fence(self.finished, None) };
+        unsafe { self.gpu.device.destroy_fence(self.finished_fence, None) };
     }
 }

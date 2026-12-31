@@ -277,7 +277,7 @@ impl SceneRenderer {
         &self,
         commands: vk::CommandBuffer,
         frame: &PreparedFrame,
-        color: vk::Image,
+        color_image: vk::Image,
         color_view: vk::ImageView,
         depth: &Image,
     ) {
@@ -286,7 +286,7 @@ impl SceneRenderer {
             | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS;
         let ready_to_draw = [
             vk::ImageMemoryBarrier2::default()
-                .image(color)
+                .image(color_image)
                 .subresource_range(WHOLE_IMAGE)
                 .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
                 .dst_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)

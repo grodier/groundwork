@@ -87,8 +87,8 @@ fn fly_until_closed(
     added_shapes: &AddedShapes,
     mut camera: Camera,
 ) -> Result<(), Box<dyn Error>> {
-    let mut is_opening = true;
-    let mut is_flying = false;
+    let mut awaits_first_focus = true;
+    let mut has_mouse = false;
     let mut skips_next_motion = false;
     let opened = Instant::now();
     let mut last_frame = opened;
@@ -101,20 +101,20 @@ fn fly_until_closed(
         let started = Instant::now();
         let new_events = first_event.map(|first| iter::once(first).chain(events.poll_iter()));
         for event in new_events.into_iter().flatten() {
-            let was_flying = is_flying;
+            let had_mouse = has_mouse;
             match event {
                 Event::Quit { .. } => return Ok(()),
                 Event::Window {
                     win_event: WindowEvent::FocusGained,
                     ..
-                } if is_opening => {
-                    is_opening = false;
-                    is_flying = true;
+                } if awaits_first_focus => {
+                    awaits_first_focus = false;
+                    has_mouse = true;
                 }
                 Event::MouseButtonDown {
                     mouse_btn: MouseButton::Left,
                     ..
-                } => is_flying = true,
+                } => has_mouse = true,
                 Event::KeyDown {
                     scancode: Some(Scancode::Escape),
                     ..
@@ -122,8 +122,8 @@ fn fly_until_closed(
                 | Event::Window {
                     win_event: WindowEvent::FocusLost,
                     ..
-                } => is_flying = false,
-                Event::MouseMotion { xrel, yrel, .. } if is_flying => {
+                } => has_mouse = false,
+                Event::MouseMotion { xrel, yrel, .. } if has_mouse => {
                     if !skips_next_motion {
                         turn(&mut camera, xrel, yrel);
                     }
@@ -131,15 +131,15 @@ fn fly_until_closed(
                 }
                 _ => {}
             }
-            if is_flying != was_flying {
-                sdl.mouse().set_relative_mouse_mode(window, is_flying);
+            if has_mouse != had_mouse {
+                sdl.mouse().set_relative_mouse_mode(window, has_mouse);
                 // On the Mac, SDL's first motion after this can include how far the mouse moved in
                 // other apps.
-                skips_next_motion = is_flying;
+                skips_next_motion = has_mouse;
             }
         }
 
-        if is_flying {
+        if has_mouse {
             let keys = held_keys(&events.keyboard_state());
             fly(&mut camera, &keys, started - last_frame);
         }

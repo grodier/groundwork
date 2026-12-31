@@ -6,7 +6,7 @@ use egui::{
 #[derive(Default)]
 pub struct TextPanel {
     context: Context,
-    shown: Option<(String, f32)>,
+    last_laid_out: Option<(String, f32)>,
 }
 
 pub struct LaidOutText {
@@ -19,13 +19,13 @@ impl TextPanel {
     /// `None` if this is what it laid out last time.
     pub fn lay_out(&mut self, text: &str, pixels_per_point: f32) -> Option<LaidOutText> {
         let is_shown = self
-            .shown
+            .last_laid_out
             .as_ref()
-            .is_some_and(|(shown, density)| shown == text && *density == pixels_per_point);
+            .is_some_and(|(last_text, density)| last_text == text && *density == pixels_per_point);
         if is_shown {
             return None;
         }
-        self.shown = Some((text.to_owned(), pixels_per_point));
+        self.last_laid_out = Some((text.to_owned(), pixels_per_point));
 
         let mut input = RawInput::default();
         let window = input.viewports.entry(ViewportId::ROOT).or_default();

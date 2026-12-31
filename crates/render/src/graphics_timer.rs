@@ -6,7 +6,7 @@ use crate::{Result, gpu::Gpu};
 
 pub struct GraphicsTimer {
     gpu: Rc<Gpu>,
-    start_and_end: vk::QueryPool,
+    timestamp_queries: vk::QueryPool,
     valid_bits: u32,
     nanoseconds_per_tick: f32,
 }
@@ -18,7 +18,7 @@ impl GraphicsTimer {
         if valid_bits == 0 {
             return Ok(None);
         }
-        let start_and_end = unsafe {
+        let timestamp_queries = unsafe {
             gpu.device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
@@ -28,7 +28,7 @@ impl GraphicsTimer {
         };
         Ok(Some(Self {
             gpu: gpu.clone(),
-            start_and_end,
+            timestamp_queries,
             valid_bits,
             nanoseconds_per_tick: gpu.limits().timestamp_period,
         }))
@@ -40,16 +40,16 @@ impl GraphicsTimer {
         unsafe {
             self.gpu
                 .device
-                .cmd_reset_query_pool(commands, self.start_and_end, 0, 2)
+                .cmd_reset_query_pool(commands, self.timestamp_queries, 0, 2)
         };
-        self.stamp(commands, 0);
+        self.write_timestamp(commands, 0);
     }
 
     pub fn stop(&self, commands: vk::CommandBuffer) {
-        self.stamp(commands, 1);
+        self.write_timestamp(commands, 1);
     }
 
-    fn stamp(&self, commands: vk::CommandBuffer, query: u32) {
+    fn write_timestamp(&self, commands: vk::CommandBuffer, query: u32) {
         // Vulkan says a timestamp waits for its stage, but KosmicKrisp writes it from separate work
         // that only a barrier holds back until the work before it is done.
         let after_earlier_work = [vk::MemoryBarrier2::default()
@@ -64,7 +64,7 @@ impl GraphicsTimer {
             device.cmd_write_timestamp2(
                 commands,
                 vk::PipelineStageFlags2::ALL_COMMANDS,
-                self.start_and_end,
+                self.timestamp_queries,
                 query,
             );
         }
@@ -76,7 +76,7 @@ impl GraphicsTimer {
         let mut ticks = [0; 2];
         let read = unsafe {
             self.gpu.device.get_query_pool_results(
-                self.start_and_end,
+                self.timestamp_queries,
                 0,
                 &mut ticks,
                 vk::QueryResultFlags::TYPE_64,
@@ -98,7 +98,9 @@ impl GraphicsTimer {
 impl Drop for GraphicsTimer {
     fn drop(&mut self) {
         unsafe {
-            self.gpu.device.destroy_query_pool(self.start_and_end, None);
+            self.gpu
+                .device
+                .destroy_query_pool(self.timestamp_queries, None);
         }
     }
 }
