@@ -47,4 +47,4 @@ The window opens with the mouse taken, so press Escape before you use the close 
 | Submit to finished | From handing the frame over until we see the chip has finished |
 | Whole frame | Processor plus submit to finished |
 
-If the driver can't time the graphics chip, Graphics shows "n/a", in the window too. FPS shows it until frames have been drawn for a whole second. Without `--release`, every time is too high.
+If the driver can't time the graphics chip, Graphics shows "n/a", in the window too. Without `--release`, every time is too high.

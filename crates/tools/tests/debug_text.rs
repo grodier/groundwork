@@ -13,17 +13,15 @@ fn text_after(frames: &[(u64, u64, Option<u64>)], now: u64) -> String {
             graphics_us.map(Duration::from_micros),
         );
     }
-    speed_text(&mut debug_text, start + Duration::from_millis(now))
+    frame_lines(&mut debug_text, start + Duration::from_millis(now))
 }
 
-fn speed_text(debug_text: &mut DebugText, now: Instant) -> String {
+fn frame_lines(debug_text: &mut DebugText, now: Instant) -> String {
     let text = debug_text.text(now, DVec3::ZERO, 0.0, 0.0);
-    let (speed, place) = text.split_once("\n\n").unwrap();
-    assert_eq!(place, "Position   0, 0, 0\nFacing     north, level");
-    speed.to_owned()
+    text.split_once("\n\n").unwrap().0.to_owned()
 }
 
-fn place_text(position: DVec3, yaw_degrees: f64, pitch_degrees: f64) -> String {
+fn place_lines(position: DVec3, yaw_degrees: f64, pitch_degrees: f64) -> String {
     let mut debug_text = DebugText::default();
     let (yaw, pitch) = (yaw_degrees.to_radians(), pitch_degrees.to_radians());
     let text = debug_text.text(Instant::now(), position, yaw, pitch);
@@ -31,7 +29,7 @@ fn place_text(position: DVec3, yaw_degrees: f64, pitch_degrees: f64) -> String {
 }
 
 #[test]
-fn shows_speed_and_place_together() {
+fn shows_the_whole_box() {
     let start = Instant::now();
     let mut debug_text = DebugText::default();
     for frame in 0..=60 {
@@ -64,7 +62,7 @@ Facing     north-west, 12° up"
 fn a_frame_without_a_graphics_time_leaves_the_one_before() {
     assert_eq!(
         text_after(&[(0, 500, None), (100, 400, None)], 110),
-        "n/a FPS
+        "2 FPS
               now   slowest in last second
 Processor  0.4 ms   0.5 ms
 Graphics      n/a      n/a"
@@ -72,7 +70,7 @@ Graphics      n/a      n/a"
     let frames = [(0, 500, None), (100, 300, Some(1200)), (200, 400, None)];
     assert_eq!(
         text_after(&frames, 210),
-        "n/a FPS
+        "3 FPS
               now   slowest in last second
 Processor  0.4 ms   0.5 ms
 Graphics   1.2 ms   1.2 ms"
@@ -88,7 +86,7 @@ fn a_slow_frame_stops_counting_after_exactly_a_second() {
     ];
     assert_eq!(
         text_after(&frames, 1499),
-        "n/a FPS
+        "3 FPS
               now   slowest in last second
 Processor  0.4 ms  12.3 ms
 Graphics   1.2 ms 123.5 ms"
@@ -103,24 +101,24 @@ Graphics   1.2 ms   1.6 ms"
 }
 
 #[test]
-fn fps_counts_only_whole_seconds_of_drawing() {
+fn fps_counts_the_frames_in_the_last_second() {
     let start = Instant::now();
     let at = |milliseconds| start + Duration::from_millis(milliseconds);
     let mut debug_text = DebugText::default();
     let mut last_fps = |from: u64, to: u64, frame_ms: u64| {
         let mut text = String::new();
         for started in (from..=to).step_by(frame_ms as usize) {
-            text = speed_text(&mut debug_text, at(started));
+            text = frame_lines(&mut debug_text, at(started));
             debug_text.add_frame(at(started + frame_ms), Duration::ZERO, None);
         }
         text.lines().next().unwrap().to_owned()
     };
-    assert_eq!(last_fps(0, 1000, 10), "n/a FPS");
-    assert_eq!(last_fps(1010, 2000, 10), "100 FPS");
+    assert_eq!(last_fps(0, 500, 10), "50 FPS");
+    assert_eq!(last_fps(510, 2000, 10), "100 FPS");
     assert_eq!(last_fps(2010, 3500, 20), "50 FPS");
 
-    assert_eq!(last_fps(60_000, 61_000, 20), "n/a FPS");
-    assert_eq!(last_fps(61_020, 61_500, 20), "50 FPS");
+    assert_eq!(last_fps(60_000, 60_000, 20), "0 FPS");
+    assert_eq!(last_fps(60_020, 61_500, 20), "50 FPS");
 
     assert_eq!(last_fps(61_520, 70_000, 400), "3 FPS");
 }
@@ -133,7 +131,7 @@ fn a_frame_slower_than_a_second_still_counts() {
     for frame in 0..3 {
         let finished = start + Duration::from_millis(1500) * frame;
         debug_text.add_frame(finished, Duration::from_millis(1500), None);
-        text = speed_text(&mut debug_text, finished);
+        text = frame_lines(&mut debug_text, finished);
     }
     assert_eq!(
         text,
@@ -146,36 +144,36 @@ Graphics      n/a      n/a"
 
 #[test]
 fn old_frames_never_show_after_a_gap() {
-    let nothing = "n/a FPS
+    let nothing = "0 FPS
               now   slowest in last second
 Processor     n/a      n/a
 Graphics      n/a      n/a";
     let start = Instant::now();
     let at = |milliseconds| start + Duration::from_millis(milliseconds);
     let mut debug_text = DebugText::default();
-    assert_eq!(speed_text(&mut debug_text, at(0)), nothing);
+    assert_eq!(frame_lines(&mut debug_text, at(0)), nothing);
     debug_text.add_frame(
         at(10),
         Duration::from_millis(30),
         Some(Duration::from_millis(40)),
     );
     assert_eq!(
-        speed_text(&mut debug_text, at(10)),
-        "n/a FPS
+        frame_lines(&mut debug_text, at(250)),
+        "1 FPS
               now   slowest in last second
 Processor 30.0 ms  30.0 ms
 Graphics  40.0 ms  40.0 ms"
     );
 
-    assert_eq!(speed_text(&mut debug_text, at(60_000)), nothing);
+    assert_eq!(frame_lines(&mut debug_text, at(60_000)), nothing);
     debug_text.add_frame(
         at(60_010),
         Duration::from_micros(500),
         Some(Duration::from_micros(600)),
     );
     assert_eq!(
-        speed_text(&mut debug_text, at(60_010)),
-        "n/a FPS
+        frame_lines(&mut debug_text, at(60_250)),
+        "1 FPS
               now   slowest in last second
 Processor  0.5 ms   0.5 ms
 Graphics   0.6 ms   0.6 ms"
@@ -202,28 +200,28 @@ fn everything_changes_four_times_a_second() {
     assert_eq!(
         seen,
         [
-            "n/a FPS
+            "1 FPS
               now   slowest in last second
 Processor  0.1 ms   0.1 ms
 Graphics   0.2 ms   0.2 ms
 
 Position   0, 0, 0
 Facing     north, level",
-            "n/a FPS
+            "26 FPS
               now   slowest in last second
 Processor  2.6 ms   2.6 ms
 Graphics   5.2 ms   5.2 ms
 
 Position   25, 0, 0
 Facing     north, 25° up",
-            "n/a FPS
+            "51 FPS
               now   slowest in last second
 Processor  5.1 ms   5.1 ms
 Graphics  10.2 ms  10.2 ms
 
 Position   50, 0, 0
 Facing     north, 50° up",
-            "n/a FPS
+            "76 FPS
               now   slowest in last second
 Processor  7.6 ms   7.6 ms
 Graphics  15.2 ms  15.2 ms
@@ -245,7 +243,7 @@ fn position_is_in_whole_metres() {
         ),
     ] {
         assert_eq!(
-            place_text(position, 0.0, 0.0),
+            place_lines(position, 0.0, 0.0),
             format!("Position   {expected}\nFacing     north, level")
         );
     }
@@ -255,7 +253,7 @@ fn position_is_in_whole_metres() {
 fn faces_eight_directions_up_down_and_level() {
     let assert_facing = |yaw, pitch, expected: &str| {
         assert_eq!(
-            place_text(DVec3::ZERO, yaw, pitch),
+            place_lines(DVec3::ZERO, yaw, pitch),
             format!("Position   0, 0, 0\nFacing     {expected}"),
             "yaw {yaw}, pitch {pitch}"
         );

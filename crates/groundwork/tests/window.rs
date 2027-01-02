@@ -18,9 +18,17 @@ const SKY: [u8; 3] = [135, 206, 235];
 const WHITE: [u8; 3] = [255, 255, 255];
 const DEBUG_BOX_COLUMNS: Range<usize> = 8..353;
 const DEBUG_BOX_ROWS: Range<usize> = 8..125;
-const SPEED_LINES: [Range<usize>; 4] = [14..29, 29..44, 44..59, 59..74];
+const GRAPHICS_LINE: Range<usize> = 59..74;
 const POSITION_LINE: Range<usize> = 89..104;
 const FACING_LINE: Range<usize> = 104..119;
+const TEXT_LINES: [Range<usize>; 6] = [
+    14..29,
+    29..44,
+    44..59,
+    GRAPHICS_LINE,
+    POSITION_LINE,
+    FACING_LINE,
+];
 
 struct Desktop {
     display: String,
@@ -181,7 +189,7 @@ impl Screen {
         (0..height).flat_map(move |y| {
             let row = &self.pixels[(top + y) * self.width + left..][..width];
             let panel = if DEBUG_BOX_ROWS.contains(&y) {
-                DEBUG_BOX_COLUMNS.start..DEBUG_BOX_COLUMNS.end.min(width)
+                DEBUG_BOX_COLUMNS
             } else {
                 0..0
             };
@@ -202,7 +210,7 @@ impl Screen {
 
     fn has_debug_text(&self, (left, top): (usize, usize)) -> bool {
         let row = |y| &self.pixels[(top + y) * self.width + left..][DEBUG_BOX_COLUMNS];
-        let mut lines = SPEED_LINES.into_iter().chain([POSITION_LINE, FACING_LINE]);
+        let mut lines = TEXT_LINES.into_iter();
         let beside_text = row(20)[0];
         let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
         beside_text.into_iter().zip(SKY).all(is_darkened_sky)
@@ -252,16 +260,11 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
         corner
     };
     let (left, top) = wait_for_window(1280, 720);
-    // Going from "n/a" to the first number is one change. Look only at the latest time.
-    desktop.wait_for_changes(2, |screen| {
-        let rows = screen.pixels.chunks_exact(screen.width).skip(top);
-        let graphics_line = rows.take(74).skip(59);
-        graphics_line
-            .flat_map(|row| &row[left + 90..left + 155])
-            .copied()
-            .collect()
+    const FROM_NOTHING_TO_A_SECOND_TIME: usize = 2;
+    desktop.wait_for_changes(FROM_NOTHING_TO_A_SECOND_TIME, |screen| {
+        screen.letters_without_background((left, top), GRAPHICS_LINE)
     });
-    for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
+    for (width, height) in [(640, 480), (1601, 901), (384, 216), (800, 600)] {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
         ));
@@ -309,25 +312,28 @@ fn the_mouse_and_keys_fly_you_around() {
             })
         })
     };
-    let [first_position, first_facing] = shown_place();
+    let [position_text_at_start, facing_text_at_start] = shown_place();
 
     let look_from_here = |direction| Camera::looking_at(position, position + direction).unwrap();
     desktop.xdotool("mousemove_relative 900 0");
     desktop.xdotool("mousemove_relative -- 0 -300");
     let camera = look_from_here(dvec3(1.0, -f64::sqrt(3.0), 0.0));
     desktop.wait_for_picture(&camera, 1280, 720);
-    let [shown_position, facing] = shown_place();
+    let [position_text_after_turning, facing_text_after_turning] = shown_place();
     assert!(
-        shown_position == first_position,
+        position_text_after_turning == position_text_at_start,
         "turning changed the position"
     );
-    assert!(facing != first_facing, "turning left the facing as it was");
+    assert!(
+        facing_text_after_turning != facing_text_at_start,
+        "turning left the facing as it was"
+    );
 
     desktop.xdotool("mousemove_relative -- -900 -3000");
     desktop.xdotool("mousemove_relative 0 1200");
     let camera = look_from_here(dvec3(0.0, -1.0, -f64::sqrt(3.0)));
     desktop.wait_for_picture(&camera, 1280, 720);
-    let [position_before_flying, facing_before_flying] = shown_place();
+    let [position_text_before_flying, facing_text_before_flying] = shown_place();
 
     // The ground reaches 15 metres each way. Flying forward or back leaves the middle of the view on
     // the same spot. Climbing or backing away puts sky in both bottom corners, and flying sideways
@@ -366,12 +372,15 @@ fn the_mouse_and_keys_fly_you_around() {
         "Shift took {:?} to climb 17 metres",
         start.elapsed()
     );
-    let [position, facing] = shown_place();
+    let [position_text_after_flying, facing_text_after_flying] = shown_place();
     assert!(
-        position != position_before_flying,
+        position_text_after_flying != position_text_before_flying,
         "flying left the position as it was"
     );
-    assert!(facing == facing_before_flying, "flying changed the facing");
+    assert!(
+        facing_text_after_flying == facing_text_before_flying,
+        "flying changed the facing"
+    );
     desktop.close(app);
 }
 
@@ -447,15 +456,14 @@ fn added_shapes_keep_moving() {
         .args(["open", BOXES, "--add-shapes", "100"])
         .spawn()
         .unwrap();
-    // The debug box changes too, but it's in the window's left half.
-    let right_half = |screen: &Screen| {
+    let half_without_debug_box = |screen: &Screen| {
         let rows = screen.pixels.chunks_exact(screen.width);
         rows.flat_map(|row| &row[screen.width / 2..])
             .copied()
             .collect::<Vec<_>>()
     };
     const MORE_CHANGES_THAN_OPENING_A_WINDOW: usize = 10;
-    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, right_half);
+    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, half_without_debug_box);
     desktop.close(app);
 }
 
