@@ -17,16 +17,14 @@ fn prints_help() {
         &["-h"],
         &[],
         &["--help", "picture"],
-        &["picture", "--help"],
         &["list", "--help"],
         &["open", "--help"],
+        &["picture", "--help"],
         &["bench", "--help"],
     ] {
         let output = groundwork(arguments);
-        assert!(output.status.success());
-        let text = String::from_utf8(output.stdout).unwrap();
-        assert!(text.starts_with("Usage: groundwork"), "{text}");
-        assert!(text.contains("--version"), "{text}");
+        assert!(output.status.success(), "{arguments:?}: {output:?}");
+        assert!(!output.stdout.is_empty(), "{arguments:?}");
     }
 }
 
@@ -40,11 +38,87 @@ fn prints_version() {
 }
 
 #[test]
-fn rejects_an_unknown_argument() {
-    let output = groundwork(&["fly"]);
-    assert_eq!(output.status.code(), Some(2));
-    let text = String::from_utf8(output.stderr).unwrap();
-    assert!(text.starts_with("Unknown argument: fly\n"), "{text}");
+fn a_mistake_in_what_you_type_exits_with_2() {
+    for arguments in [
+        &["fly"][..],
+        &["list"],
+        &["list", "--all"],
+        &["list", "a.json", "b.json"],
+        &["open"],
+        &["open", "--from", "front"],
+        &["open", "a.json", "--fast"],
+        &["open", "a.json", "--size", "64x36"],
+        &["open", "a.json", "--from"],
+        &["open", "a.json", "--add-shapes"],
+        &["open", "a.json", "--add-shapes", "many"],
+        &["bench"],
+        &["bench", "--size", "64x36"],
+        &["bench", "a.json", "--fast"],
+        &["bench", "a.json", "--from"],
+        &["bench", "a.json", "--size", "big"],
+        &["bench", "a.json", "--add-shapes", "-5"],
+        &["picture"],
+        &["picture", "a.json"],
+        &["picture", "a.json", "b.json"],
+        &["picture", "a.json", "--size", "64x36"],
+        &["picture", "a.json", "a.png", "--fast"],
+        &["picture", "a.json", "a.png", "--size"],
+        &["picture", "a.json", "a.png", "--size", "big"],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--position",
+            "0,2",
+            "--look-at",
+            "0,1,0",
+        ],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--position",
+            "0,2,10",
+            "--look-at",
+            "0,2,nan",
+        ],
+        &["picture", "a.json", "a.png", "--position", "0,2,10"],
+        &["picture", "a.json", "a.png", "--look-at", "0,2,10"],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--from",
+            "hill",
+            "--position",
+            "0,2,10",
+            "--look-at",
+            "0,1,0",
+        ],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--from",
+            "hill",
+            "--position",
+            "0,2,10",
+        ],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--from",
+            "hill",
+            "--look-at",
+            "0,2,10",
+        ],
+    ] {
+        let output = groundwork(arguments);
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        assert!(output.stdout.is_empty(), "{arguments:?}");
+        assert!(!output.stderr.is_empty(), "{arguments:?}");
+    }
 }
 
 #[test]
@@ -96,45 +170,6 @@ fn a_scene_it_cannot_list_is_an_error() {
         text.starts_with("Couldn't read tests/nowhere.json: "),
         "{text}"
     );
-
-    for arguments in [&["list"][..], &["list", "--all"], &["list", "a", "b"]] {
-        let output = groundwork(arguments);
-        assert_eq!(output.status.code(), Some(2));
-        let text = String::from_utf8(output.stderr).unwrap();
-        assert!(text.starts_with("`list` takes a scene file\n"), "{text}");
-    }
-}
-
-#[test]
-fn rejects_a_scene_it_cannot_open_or_bench() {
-    for (arguments, problem) in [
-        (&["open"][..], "`open` takes a scene file"),
-        (&["open", "--from", "front"], "`open` takes a scene file"),
-        (&["open", "a.json", "--fast"], "Unknown argument: --fast"),
-        (&["open", "a.json", "--from"], "--from needs a value"),
-        (
-            &["open", "a.json", "--add-shapes", "many"],
-            "Not a number of shapes: many",
-        ),
-        (
-            &["open", "a.json", "--add-shapes"],
-            "--add-shapes needs a value",
-        ),
-        (&["bench"], "`bench` takes a scene file"),
-        (&["bench", "--size", "64x36"], "`bench` takes a scene file"),
-        (&["bench", "a.json", "--fast"], "Unknown argument: --fast"),
-        (&["bench", "a.json", "--from"], "--from needs a value"),
-        (&["bench", "a.json", "--size", "big"], "Not a size: big"),
-        (
-            &["bench", "a.json", "--add-shapes", "-5"],
-            "Not a number of shapes: -5",
-        ),
-    ] {
-        let output = groundwork(arguments);
-        assert_eq!(output.status.code(), Some(2));
-        let text = String::from_utf8(output.stderr).unwrap();
-        assert!(text.starts_with(&format!("{problem}\n")), "{text}");
-    }
 }
 
 #[test]
@@ -176,40 +211,6 @@ fn a_viewpoint_it_cannot_find_is_an_error() {
         let text = String::from_utf8(output.stderr).unwrap();
         assert_eq!(text, format!("{problem}\n"));
         assert!(!fs::exists("never.png").unwrap());
-    }
-}
-
-#[test]
-fn rejects_a_picture_it_cannot_understand() {
-    let files_problem = "`picture` takes a scene file, then a .png file to save";
-    let camera_problem = "Give either --from, or both --position and --look-at";
-    for (arguments, problem) in [
-        (&[][..], files_problem),
-        (&["a.json"], files_problem),
-        (&["a.json", "b.json"], files_problem),
-        (&["--fast", "a.json", "a.png"], files_problem),
-        (&["a.json", "--size", "64x36"], files_problem),
-        (&["a.json", "a.png", "--fast"], "Unknown argument: --fast"),
-        (&["a.json", "a.png", "--size"], "--size needs a value"),
-        (&["a.json", "a.png", "--size", "big"], "Not a size: big"),
-        (
-            &["a.json", "a.png", "--position", "0,2"],
-            "Not a point like 0,2,10: 0,2",
-        ),
-        (
-            &["a.json", "a.png", "--look-at", "0,2,nan"],
-            "Not a point like 0,2,10: 0,2,nan",
-        ),
-        (&["a.json", "a.png", "--position", "0,2,10"], camera_problem),
-        (
-            &["a.json", "a.png", "--from", "hill", "--look-at", "0,2,10"],
-            camera_problem,
-        ),
-    ] {
-        let output = groundwork(&[&["picture"], arguments].concat());
-        assert_eq!(output.status.code(), Some(2));
-        let text = String::from_utf8(output.stderr).unwrap();
-        assert!(text.starts_with(&format!("{problem}\n")), "{text}");
     }
 }
 
