@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How a box finds its pixels</title>
+<meta name="claude:search" content="How a box in a groundwork scene lands on the right pixels, for a programmer new to graphics. It follows one corner of a red crate from the scene file through eight steps, with the real numbers at each: size, turn, move, look from the camera, stretch, divide by distance, pixel. Then it explains the camera matrix row by row, why the divide makes far things small, and which part Rust, glam, Slang and Vulkan each do.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe);--c1:light-dark(#e08a74,#bf513a);--c2:light-dark(#cf6d55,#9f422f);--c3:light-dark(#bd5a43,#7f3425);--k1:light-dark(#e6bd57,#a67c1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.sea{background:var(--sea)}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 4px}h3:focus{outline:0}.in>h3{margin-top:28px}
+p{max-width:66ch;margin:0 0 14px}.lead{font-size:20px}
+a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.two,.steps>li{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(16px,4vw,56px);align-items:start}
+figure{margin:0}svg{width:100%;max-width:430px;height:auto;display:block}figcaption{font-size:15px;margin-top:8px}figure button{margin-top:10px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:44px}
+pre{margin:0;padding:10px 12px;background:var(--soft);overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace}.wrap{white-space:pre-wrap;overflow-wrap:anywhere}.src{font-size:14px}
+pre+.src{display:inline-block;margin:4px 0 14px}.in>pre,.two pre{max-width:760px}
+mark{background:var(--mag);color:var(--bg);padding:1px 3px}
+.now{font:700 17px/1.4 ui-monospace,Menlo,monospace;border-left:4px solid var(--mag);padding:2px 0 2px 12px}.now small{display:block;font:14px/1.4 Overpass,system-ui,sans-serif}
+.controls{display:flex;gap:10px;align-items:center;margin:20px 0 18px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:disabled{opacity:.35;cursor:default}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input{width:100%;min-height:44px;margin:0;accent-color:var(--mag);cursor:pointer}.slide{display:block;font-weight:700;max-width:430px;margin-top:12px}
+button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
+table{border-collapse:collapse;margin:0 0 14px;font-variant-numeric:tabular-nums}
+.trip{width:100%;max-width:760px}.trip th,.trip td{padding:8px 10px 8px 0;border-bottom:1px solid;text-align:left;vertical-align:top}.trip td:last-child{padding-right:0}.trip tbody th{font-weight:700}.trip small{display:block;font-size:14px;font-weight:400}.trip td:nth-child(2){font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.7}
+.grid{font:14px/1.5 ui-monospace,Menlo,monospace;background:var(--soft)}.grid td,.grid th{padding:6px 9px;text-align:right}.grid th{color:var(--mag)}.grid tr.on{background:var(--mag)}.grid tr.on td,.grid tr.on th{color:var(--bg)}
+.product{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:0 0 14px}.product figure p{font-size:15px;margin:0 0 6px;max-width:30ch}.product table{margin:0}.product>b{font-size:26px}
+.pick{display:flex;gap:8px;margin:0 0 12px}.pick button{min-width:52px}
+.sums{list-style:none;margin:0 0 14px;padding:0;font:14px/1.7 ui-monospace,Menlo,monospace;display:grid;gap:8px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:760px;margin:0 0 18px}.pair img{width:100%;height:auto;display:block}.wide{max-width:430px;margin:0 0 18px}
+.flow{list-style:none;margin:0 0 8px;padding:0;max-width:760px}.flow li{border:2px solid;background:var(--bg);padding:12px 14px;position:relative;margin-bottom:34px}.flow li:not(:last-child)::after{content:"";position:absolute;left:24px;bottom:-34px;height:32px;border-left:2px solid}.flow li:not(:last-child)::before{content:"";position:absolute;left:19px;bottom:-33px;border:6px solid transparent;border-top:9px solid;border-bottom:0;}.flow p{margin:0}.flow b{display:block}
+.video{display:flex;gap:14px;align-items:center;max-width:560px;padding:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);text-decoration:none;margin-top:18px}.video svg{width:96px;flex:none}.video b,.video span span{display:block}.video span span{font-size:15px}.video+p{margin-top:6px}
+.read{padding:0;margin:0;list-style:none;max-width:66ch}.read li{margin-bottom:12px}
+@media(max-width:760px){.product{flex-direction:column;align-items:flex-start}.two,.steps>li{grid-template-columns:minmax(0,1fr)}.product>b{line-height:1}}
+</style></head><body>
+
+<header class="band sea"><div class="in"><h1>How a box finds its pixels</h1>
+<p class="lead">Each corner goes through the same few steps: make it the box’s size, turn it, move it, look at it from the camera, then divide by how far away it is. The divide is what makes far things small.</p>
+<div class="two">
+<figure><svg viewBox="0 0 364 205" role="img" aria-label="Our picture of the test scene. The red crate’s front top right corner is marked" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14"><defs><symbol id="render" viewBox="0 0 640 360" width="364" height="204.75"><image href="data:image/png;base64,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" width="640" height="360"/></symbol><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><use href="#render"/><circle cx="139.2" cy="91.7" r="6" fill="#ff7dbe" stroke="#13242e" stroke-width="2"/></svg><figcaption>Our test scene, drawn by our code at 640×360. The dot marks the corner this page follows.</figcaption></figure>
+<div><p>Here’s the red crate as the scene file has it. Lengths are in metres.</p>
+<pre class="wrap" tabindex="0">"name": "crate", "shape": "box",
+"position": [-3, 0, 1], "size": [2, 2, 2]</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/groundwork/tests/boxes.json#L6-L7">boxes.json, lines 6 to 7</a>
+<p>The three numbers are <b>x</b> (right), <b>y</b> (up) and <b>z</b> (towards you). The position is <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/world/src/lib.rs#L19-L20">the middle of the crate’s base</a>. So the front top right corner is 1 m right of it, 2 m above it and 1 m nearer: <b>(−2, 2, 2)</b>.</p>
+<p>In the picture, that corner is 244.8 pixels from the left and 161.3 from the top. Nothing in the file says so. Eight steps work it out.</p></div></div>
+
+<div class="controls" hidden><button id="back">Back</button><button id="next">Next</button><span id="position" aria-live="polite"></span></div>
+<ol class="steps">
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="The 1-metre box standing on the origin, with its front top right corner marked" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M176.0 166.0L260.9 184.4" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/><text x="264.9" y="200.4" >x, right</text><path d="M176.0 166.0L176.0 51.8" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/><text x="184.0" y="55.8" >y, up</text><path d="M176.0 166.0L127.0 197.8" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/><text x="99.0" y="215.8" >z, towards you</text><path d="M137.8 117.9L186.2 128.4L214.2 110.2L165.8 99.7Z" fill="var(--c1)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M186.2 180.3L214.2 162.2L214.2 110.2L186.2 128.4Z" fill="var(--c2)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M137.8 169.8L186.2 180.3L186.2 128.4L137.8 117.9Z" fill="var(--c3)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="186.2" cy="128.4" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="230.2" y="94.4" >our corner</text><path d="M228.2 94.4L193.2 122.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></figure><div><h3 tabindex="-1">Start with a 1-metre box</h3>
+<p class="now">(0.5, 1, 0.5)<small>from the middle of the base</small></p>
+<p>We don’t store the crate’s corners anywhere. Every box is drawn from the same <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L359-L376">1-metre box</a>, which stands on the point 0, 0, 0. Its front top right corner is half a metre right, 1 m up and half a metre towards you.</p>
+<p>The next steps run once for each corner of each box, in a <b>vertex shader</b>: a small program that runs on the graphics chip. “Vertex” means corner. See <a href="what-shaders-do.html">what shaders do</a> and <a href="how-boxes-reach-the-chip.html">how the corners get there</a>.</p>
+<pre class="wrap" tabindex="0"><mark>corner.position</mark></pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L44">scene.slang, line 44</a></div></li>
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="The box grown to twice the size in every direction. The corner moved out from the middle of the base" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M99.5 69.8L196.5 90.8L252.5 54.5L155.5 33.5Z" fill="var(--c1)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M196.5 194.7L252.5 158.3L252.5 54.5L196.5 90.8Z" fill="var(--c2)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M99.5 173.7L196.5 194.7L196.5 90.8L99.5 69.8Z" fill="var(--c3)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M137.8 117.9L186.2 128.4L214.2 110.2L165.8 99.7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/><path d="M186.2 180.3L214.2 162.2L214.2 110.2L186.2 128.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/><path d="M137.8 169.8L186.2 180.3L186.2 128.4L137.8 117.9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/><path d="M186.2 128.4L195.6 97.8" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"/><circle cx="186.2" cy="128.4" r="4" fill="currentColor"/><circle cx="196.5" cy="90.8" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="268.0" y="76.0" >2 m tall</text><text x="268.0" y="94.0" >and 2 m wide</text></svg></figure><div><h3 tabindex="-1">Make it the crate’s size</h3>
+<p class="now">(1, 2, 1)<small>from the middle of the base</small></p>
+<p>The crate is 2 m along each side, so multiply each number by 2. In general, x is multiplied by the box’s width, y by its height and z by its depth.</p>
+<p>The box grows out of 0, 0, 0, the middle of its base. That’s why we stand the 1-metre box there: whatever its size, its base stays on the ground.</p>
+<pre class="wrap" tabindex="0">corner.position <mark>* entity.size</mark></pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L44">scene.slang, line 44</a></div></li>
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="The plank from above, before and after its 35 degree turn. Its marked corner swings round" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M71.0 151.0L281.0 151.0L281.0 109.0L71.0 109.0Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/><path d="M102.0 207.4L274.1 87.0L250.0 52.6L77.9 173.0Z" fill="var(--k1)" stroke="currentColor" stroke-width="1.5"/><path d="M282.5 141.3L282.8 138.0L283.0 134.8L283.1 131.5L283.1 128.2L283.0 125.0L282.8 121.7L282.5 118.5L282.1 115.2L281.6 112.0L281.0 108.8L280.3 105.6L279.5 102.4L278.6 99.2L277.6 96.1L276.5 93.0" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"/><circle cx="281.0" cy="151.0" r="4"/><circle cx="274.1" cy="87.0" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="303.0" y="112.0" >35°</text><text x="8.0" y="20.0" >The plank, from above</text><circle cx="176" cy="130" r="3"/><text x="196.0" y="210.0" text-anchor="start">turns about the middle</text><path d="M214.0 194.0L180.0 137.0" fill="none" stroke="currentColor" stroke-width="1"/></svg></figure><div><h3 tabindex="-1">Turn it</h3>
+<p class="now">(1, 2, 1)<small>no change: the crate isn’t turned</small></p>
+<p>The scene file gives the crate no rotation, so its numbers stay the same. The yellow plank shows the step working. It’s turned 35°, and the same corner of it goes from (2.5, 0.6, 0.5) to (2.335, 0.6, −1.024). Its height stays at 0.6, because it turns about an upright line.</p>
+<p>The turn arrives as four numbers, called a <a href="how-quaternions-rotate.html">quaternion</a>.</p>
+<pre class="wrap" tabindex="0"><mark>rotate(</mark>corner.position * entity.size, <mark>entity.rotation)</mark></pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L44">scene.slang, line 44</a></div></li>
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="From above: the camera is at the origin, and the corner is 5 metres left of it and 9 metres ahead along minus Z" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M194.3 89.8L251.7 49.7L243.7 38.2L186.3 78.3Z" fill="var(--k1)" stroke="currentColor" stroke-width="1.5"/><path d="M128.0 92.0L156.0 92.0L156.0 64.0L128.0 64.0Z" fill="var(--c1)" stroke="currentColor" stroke-width="1.5"/><path d="M226.0 204.0L179.7 48.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5"/><path d="M214.0 218.0L156.0 218.0" fill="none" stroke-width="2" stroke="var(--mag)"/><path d="M156.0 218.0L156.0 99.0" fill="none" stroke-width="2" stroke="var(--mag)"/><path d="M217 226h18v-14h-18zM221 212l-4 -7h18l-4 7z"/><circle cx="156.0" cy="92.0" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="242.0" y="223.0" >camera at 0, 0, 0</text><text x="187.0" y="211.0" text-anchor="middle">5 m left</text><text x="148.0" y="150.0" text-anchor="end">9 m towards −z</text><text x="8.0" y="20.0" >From above. −z is up the page</text><text x="224.0" y="130.0" text-anchor="start">where it looks</text></svg></figure><div><h3 tabindex="-1">Move it to where it is from the camera</h3>
+<p class="now">(−5, −2, −9)<small>from the camera</small></p>
+<p>The camera is at (3, 4, 11). Before drawing, our Rust code subtracts that from each box’s position. For the crate, (−3, 0, 1) − (3, 4, 11) = (−6, −4, −10). The shader then adds the corner to it: (−6, −4, −10) + (1, 2, 1).</p>
+<p>So the corner is 5 m left of the camera, 2 m below it and 9 m from it towards −z. From here on, the camera is at 0, 0, 0. Subtracting this early keeps faraway boxes exact, and <a href="how-near-and-far-both-work.html">another page explains why</a>.</p>
+<pre class="wrap" tabindex="0">position_from_camera: <mark>(entity.position - camera.position)</mark>.as_vec3(),</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L206">scene.rs, line 206</a>
+<pre class="wrap" tabindex="0"><mark>entity.position_from_camera</mark>
+    <mark>+</mark> rotate(corner.position * entity.size, entity.rotation)</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L43-L44">scene.slang, lines 43 to 44</a></div></li>
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="From above, after turning everything: the camera now looks straight up the page, along minus Z" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M226.0 204.0L226.0 30.0" fill="none" stroke="currentColor" stroke-width="1" opacity=".4"/><path d="M128.0 92.0L156.0 92.0L156.0 64.0L128.0 64.0Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/><path d="M229.2 78.2L295.1 55.4L290.3 42.6L224.5 65.5Z" id="turn-plank" fill="var(--k1)" stroke="currentColor" stroke-width="1.5"/><path d="M164.6 68.4L191.6 75.5L199.0 49.4L172.0 42.3Z" id="turn-crate" fill="var(--c1)" stroke="currentColor" stroke-width="1.5"/><path d="M226.0 204.0L226.0 36.0" fill="none" stroke="currentColor" id="turn-sight" stroke-width="2" stroke-dasharray="6 5"/><path d="M217 226h18v-14h-18zM221 212l-4 -7h18l-4 7z"/><circle cx="191.6" cy="75.5" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" id="turn-dot"/><text x="242.0" y="223.0" >camera</text><text x="8.0" y="20.0" >From above</text><text x="234.0" y="22.0" >−z</text><text x="142.0" y="108.0" text-anchor="middle">where it was</text></svg><button id="play" hidden>Play the turn</button><figcaption>The camera also looks down by 15°. The same turn levels that out. Seen from above, that puts the corner slightly further from the camera.</figcaption></figure><div><h3 tabindex="-1">Turn the world, so the camera looks straight ahead</h3>
+<p class="now">(−2.456, 0.610, −10.178)<small>from the camera, with −z straight ahead</small></p>
+<p>We need to know how far <em>ahead</em> the corner is. That’s awkward while the camera looks off at an angle. So we turn everything around the camera until it looks straight along −z.</p>
+<p>Now the numbers answer the question directly. The corner is 2.456 m left of the middle of the view, 0.610 m above it and <b>10.178 m ahead</b>.</p>
+<p>The camera and the crate haven’t moved compared with each other. It’s like turning a map until the road ahead points up the page.</p>
+<pre class="wrap" tabindex="0">mul(<mark>clip_from_camera_relative</mark>, float4(position, 1))</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L46">scene.slang, line 46</a>
+<p><code>clip_from_camera_relative</code> is the matrix, and <code>mul</code> is multiply. That one line does this step and the next.</p></div></li>
+
+<li><figure><svg viewBox="0 0 364 240" role="img" aria-label="The camera’s view as a wedge from above. At the corner’s distance the left edge is minus 10.18 and the right edge 10.18. The corner is at minus 2.39" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M182 212L38.7 72.4L325.3 72.4Z" fill="var(--bg)" opacity=".7"/><path d="M182.0 212.0L38.7 72.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M182.0 212.0L325.3 72.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M38.7 72.4L325.3 72.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M182.0 198.0L182.0 72.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5"/><g transform="translate(-44 -6)"><path d="M217 226h18v-14h-18zM221 212l-4 -7h18l-4 7z"/></g><circle cx="148.3" cy="72.4" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="36.7" y="43.4" >left edge</text><text x="36.7" y="60.4" >−10.18</text><text x="327.3" y="43.4" text-anchor="end">right edge</text><text x="327.3" y="60.4" text-anchor="end">10.18</text><text x="148.3" y="60.4" text-anchor="middle" font-weight="700">−2.39</text><text x="189.0" y="112.0" >10.18 ahead</text></svg><figcaption>The camera’s view, from above. The stretch makes its edges as far out as they are ahead.</figcaption></figure><div><h3 tabindex="-1">Stretch it to fit the view, and keep the distance</h3>
+<p class="now">(−2.393, −1.057, 0.05)&nbsp; w 10.178<small>what the vertex shader returns</small></p>
+<p>The camera sees a wedge of the world, wider the further you look. We multiply x by 0.974 and y by −1.732. Those two numbers are picked so that, at any distance, the edges of the view come out exactly as far from the middle as they are ahead. At 10.18 m ahead, the left edge is −10.18 and the right edge 10.18.</p>
+<p>The minus on y is there because pixels are counted downwards.</p>
+<p>The distance ahead goes along as a fourth number, called <b>w</b>. The third number, 0.05, is for working out <a href="how-near-and-far-both-work.html">which box is in front</a>.</p>
+<pre class="wrap" tabindex="0"><mark>point.position =</mark> mul(clip_from_camera_relative, float4(position, 1));</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L46">scene.slang, line 46</a></div></li>
+
+<li><figure><svg viewBox="0 0 364 236" role="img" aria-label="The picture as a frame that runs from minus 1 to 1 each way. The corner is a little left of the middle and a little above it" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><rect x="37" y="40" width="290" height="163" fill="var(--bg)" stroke="currentColor" stroke-width="2"/><path d="M37.0 121.5L327.0 121.5" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M182.0 40.0L182.0 203.0" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M126.7 136.5L124.0 111.7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M126.7 136.5L149.5 139.0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M124.0 111.7L147.9 113.0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M138.6 107.6L124.0 111.7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M138.6 107.6L159.4 108.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M149.5 139.0L147.9 113.0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M160.3 130.9L149.5 139.0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M160.3 130.9L159.4 108.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M159.4 108.6L147.9 113.0" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="147.9" cy="113.0" r="6" fill="var(--mag)" stroke="var(--bg)" stroke-width="2" /><text x="29.0" y="126.5" text-anchor="end">−1</text><text x="335.0" y="126.5" >1</text><text x="182.0" y="30.0" text-anchor="middle">−1 is the top</text><text x="182.0" y="222.0" text-anchor="middle">1 is the bottom</text><text x="188.0" y="138.5" >0, 0</text></svg><figcaption>The whole picture, from −1 to 1 each way, whatever its size in pixels.</figcaption></figure><div><h3 tabindex="-1">Divide by the distance</h3>
+<p class="now">(−0.235, −0.104)<small>where −1 and 1 are the picture’s edges</small></p>
+<p>Our shader has finished. Now the chip divides x and y by w:<br>−2.393 ÷ 10.178 = −0.235<br>−1.057 ÷ 10.178 = −0.104</p>
+<p>The edges were at −10.18 and 10.18, so they become −1 and 1. The corner is 23.5% of the way from the middle to the left edge, and 10.4% of the way to the top.</p>
+<p>No line of ours does this. It’s a fixed part of Vulkan: <a href="https://docs.vulkan.org/spec/latest/chapters/vertexpostproc.html#vertexpostproc-coord-transform">the rule</a> is x, y and z, each divided by w.</p></div></li>
+
+<li><figure><svg viewBox="0 0 364 205" role="img" aria-label="Our real picture with the corner marked, 244.8 pixels from the left and 161.3 from the top" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><use href="#render"/><path d="M139.2 0V204.75M0 91.7H364" stroke="#13242e" stroke-width="1" opacity=".55" fill="none"/><circle cx="139.2" cy="91.7" r="6" fill="#ff7dbe" stroke="#13242e" stroke-width="2"/><text x="6.0" y="85.7" text-anchor="start" fill="#13242e" font-weight="700">244.8 across</text><text x="145.2" y="18.0" text-anchor="start" fill="#13242e" font-weight="700">161.3 down</text></svg></figure><div><h3 tabindex="-1">Stretch it over the pixels</h3>
+<p class="now">244.8 across, 161.3 down<small>in pixels, from the top left</small></p>
+<p>The chip also turns −1 to 1 into pixels. Add 1, halve it, and multiply by the picture’s size:<br>(−0.235 + 1) ÷ 2 × 640 = 244.8<br>(−0.104 + 1) ÷ 2 × 360 = 161.3</p>
+<p>We only tell it the size. Vulkan calls this rectangle the <b>viewport</b>.</p>
+<pre class="wrap" tabindex="0">&amp;[vk::Viewport::default()
+    <mark>.width(width as f32)</mark>
+    <mark>.height(height as f32)</mark></pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L296-L298">scene.rs, lines 296 to 298</a>
+<p>With all its corners placed, the chip <a href="what-shaders-do.html">fills in the pixels between them</a>.</p></div></li>
+</ol>
+</div></header>
+
+<section class="band"><div class="in"><h2>Same corner, different starting points</h2>
+<p>Steps 1 to 3 built the crate. After that the corner never moved: we kept changing where we measured it <em>from</em>. You’ve met this in JavaScript: a button’s <code>offsetLeft</code> can be 10 while its <code>getBoundingClientRect().left</code> is 310. One counts from its container, the other from the window.</p>
+<p>Graphics people call each starting point a <b>space</b>. These are the names you’ll see in docs:</p>
+<table class="trip"><thead><tr><th>Measured</th><th>Our corner</th><th>Worked out by</th></tr></thead><tbody>
+<tr><th scope="row">in the 1-metre box<small>model space</small></th><td>0.5, 1, 0.5</td><td>our Rust, once</td></tr>
+<tr><th scope="row">from the middle of the world<small>world space</small></th><td>−2, 2, 2</td><td>nobody: we skip it</td></tr>
+<tr><th scope="row">from the camera<small>camera-relative, our name</small></th><td>−5, −2, −9</td><td>our shader</td></tr>
+<tr><th scope="row">from the camera, −z ahead<small>view space, or camera space</small></th><td>−2.456, 0.610, −10.178</td><td>the matrix, on the way past</td></tr>
+<tr><th scope="row">stretched to fit the view<small>clip space</small></th><td>−2.393, −1.057, 0.05, w 10.178</td><td>our shader, with the matrix</td></tr>
+<tr><th scope="row">from −1 to 1<small>normalized device coordinates</small></th><td>−0.235, −0.104, 0.0049</td><td>the chip</td></tr>
+<tr><th scope="row">in pixels<small>framebuffer coordinates</small></th><td>244.8, 161.3</td><td>the chip</td></tr></tbody></table>
+<p>Most tutorials go through world space. We go straight to the camera, and that’s our choice. The rows from clip space down are Vulkan’s, and the same in every Vulkan program.</p>
+<p>It’s called <b>clip</b> space because that’s where the chip cuts off what won’t fit. <a href="https://docs.vulkan.org/spec/latest/chapters/vertexpostproc.html#vertexpostproc-clipping">It keeps</a> what has x and y between −w and w. A box half in view is cut at the edge, and anything behind the camera goes, before any dividing.</p>
+</div></section>
+
+<section class="band sea"><div class="in"><h2>Why dividing makes far things small</h2>
+<div class="two"><figure><svg viewBox="0 0 364 355" role="img" aria-label="Top: a side view of a camera and a crate ahead of it, with lines from the camera to the crate’s top and bottom. Bottom: the crate as the picture shows it" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><path d="M0 106.2H364" stroke="currentColor" opacity=".5"/><path id="far-lines" d="M32 84L106.0 61.8M32 84L106.0 106.2" fill="none" stroke="var(--mag)" stroke-width="1.5"/><rect id="far-crate" x="106.0" y="61.8" width="14.8" height="44.4" fill="var(--c2)" stroke="currentColor" stroke-width="1.5"/><path d="M61.6 32.7V135.3" stroke="currentColor" stroke-width="2"/><path id="far-hit" d="M61.6 75.1V92.9" stroke="var(--mag)" stroke-width="7"/><circle cx="32" cy="84" r="6"/><text x="4.0" y="122.0" >camera</text><text x="67.6" y="20.0" >the picture’s place</text><svg x="0" y="150" width="364" height="204.75" viewBox="0 0 364 204.75"><rect width="364" height="102.4" fill="#87ceeb"/><rect y="102.4" width="364" height="102.4" fill="#568848"/><rect id="far-seen" x="164.3" y="84.7" width="35.5" height="35.5" fill="#923c2a"/></svg></svg><label class="slide" id="far-label" hidden>How far away the crate is<input id="far" type="range" min="5" max="40" step="1" value="10" autocomplete="off"></label>
+<p id="far-sum" class="now" aria-live="polite" style="margin-top:12px">2 ÷ 10 × 1.732 × 180 = 62 pixels tall<small>at 10 m</small></p>
+<figcaption>Top: from the side, with heights drawn three times too tall. Bottom: what the picture shows.</figcaption></figure>
+<div><p>Imagine the picture as a window standing in front of the camera. Draw a line from the camera to the crate’s top, and one to its bottom. The crate covers the part of the window between the two lines.</p>
+<p>Move the crate away and the lines close up. Twice as far, half the gap. Four times as far, a quarter. That’s all perspective is, and dividing by the distance is the whole sum.</p>
+<p>In numbers, for a crate 2 m tall:</p>
+<ul><li><b>÷ distance</b> makes it smaller as it goes away.</li>
+<li><b>× 1.732</b> is the stretch from step 6.</li>
+<li><b>× 180</b> is half the picture’s height, because −1 to 0 covers half of it.</li></ul>
+<p>At 10 m it’s 62 pixels tall. At 20 m it’s 31.</p>
+<p>This sum is for a camera looking level at the crate. In our scene the camera looks slightly down, so the crate’s front right edge comes out at 57 pixels.</p></div></div></div></section>
+
+<section class="band"><div class="in"><h2>What the matrix is</h2>
+<p>A <b>matrix</b> is a grid of numbers that turns one point into another. Ours has 16 numbers, and here they are for this camera. Each row is a recipe for one number of the answer: so much of x, so much of y, so much of z, and so much of a fixed 1.</p>
+<div class="two"><div><table class="grid big"><tr><th scope="row">x</th><td>0.94</td><td>0</td><td>−0.256</td><td>0</td></tr><tr><th scope="row">y</th><td>0.116</td><td>−1.675</td><td>0.425</td><td>0</td></tr><tr><th scope="row">z</th><td>0</td><td>0</td><td>0</td><td>0.05</td></tr><tr><th scope="row">w</th><td>−0.254</td><td>−0.254</td><td>−0.933</td><td>0</td></tr></table>
+<div class="pick" id="pick" role="group" aria-label="Row to work out" hidden><button data-pick="x">x</button><button data-pick="y">y</button><button data-pick="z">z</button><button data-pick="w">w</button></div>
+<ul class="sums" id="sums"><li data-row="x"><b>x</b> = (0.94 × −5) + (0 × −2) + (−0.256 × −9) + (0 × 1) = <b>−2.393</b></li><li data-row="y"><b>y</b> = (0.116 × −5) + (−1.675 × −2) + (0.425 × −9) + (0 × 1) = <b>−1.057</b></li><li data-row="z"><b>z</b> = (0 × −5) + (0 × −2) + (0 × −9) + (0.05 × 1) = <b>0.05</b></li><li data-row="w"><b>w</b> = (−0.254 × −5) + (−0.254 × −2) + (−0.933 × −9) + (0 × 1) = <b>10.178</b></li></ul>
+<p class="src">The numbers shown are rounded, so your calculator may differ in the last digit.</p></div>
+<div><p>The point going in is our corner after step 4: (−5, −2, −9), and the 1. In JavaScript the whole thing is:</p>
+<pre class="wrap" tabindex="0">const mul = (rows, [x, y, z, w]) =&gt;
+  rows.map(r =&gt;
+    r[0]*x + r[1]*y + r[2]*z + r[3]*w)</pre>
+<p style="margin-top:14px">Look at row <b>w</b>. It works out how far ahead the corner is: 10.178.</p>
+<p>Row <b>z</b> shows what the <b>1</b> in <code>float4(position, 1)</code> is for. Without it, a row could only take shares of x, y and z, and never add a fixed amount. The last column is multiplied by 1, so whatever is there simply gets added. Ours adds 0.05.</p></div></div>
+<h3>It’s two jobs in one grid</h3>
+<p>Step 5 turns the world. Step 6 stretches it and copies the distance into w. Each is a matrix by itself:</p>
+<div class="product"><figure><p>Step 6: stretch x and y, put 0.05 in z, put “ahead” in w</p><table class="grid "><tr><td>0.974</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>−1.732</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0.05</td></tr><tr><td>0</td><td>0</td><td>−1</td><td>0</td></tr></table></figure><b>×</b><figure><p>Step 5: turn the world to face −z</p><table class="grid "><tr><td>0.965</td><td>0</td><td>−0.263</td><td>0</td></tr><tr><td>−0.067</td><td>0.967</td><td>−0.245</td><td>0</td></tr><tr><td>0.254</td><td>0.254</td><td>0.933</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>1</td></tr></table></figure><b>=</b><figure><p>Both at once</p><table class="grid "><tr><td>0.94</td><td>0</td><td>−0.256</td><td>0</td></tr><tr><td>0.116</td><td>−1.675</td><td>0.425</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0.05</td></tr><tr><td>−0.254</td><td>−0.254</td><td>−0.933</td><td>0</td></tr></table></figure></div>
+<p>Multiplying two matrices gives one matrix that does both jobs. It reads right to left, like <code>stretch(turn(point))</code>: the one nearest the point goes first. Our Rust multiplies them once per picture, and then every corner of every box needs only one <code>mul</code>.</p>
+<p>The chip has no camera object. To it, a camera is just these 16 numbers.</p>
+<h3>Why the chip does the dividing</h3>
+<p>Every recipe is “so much of this plus so much of that”. None can say “divided by z”. So the matrix does the most it can: it puts the number to divide by in w, and leaves the divide to the chip.</p>
+</div></section>
+
+<section class="band sea"><div class="in"><h2>Four details you can see</h2>
+<p>We made some of these pictures with a scratch copy of our renderer that had one thing changed. Those copies aren’t in the repo.</p>
+<h3 style="margin-top:20px">Size first, then turn</h3>
+<div class="pair"><figure><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQQAAAC0BAMAAACAm0/4AAAAJ1BMVEX8/PyHzuvWqDm3jy+VlZVWiEq/UTqCZR+fQi9kXHpOR2A7aKohPmgoNZY4AAAEc0lEQVR42u2cMW7bQBBFh/QKhplG7FMYOoEQX0BAfAA3OUGKtO5yhahjG1esVbkOUvgCCnQEIxegGiGhEEkpKJErkdydpWZ2FITbWIJl7pv/Z2aXS9tBDL7HV9gt9fchiI//EuGmV6FHqMayV+GfREjFEWbkMyaOCDOIhFWYiefCjCcZdmiEqNAgklMhSqWLsiJIhRC8adCKoBPQJkNtxwJKrhiNKsy89ugQoQF1WS6tCF5daESY+V4tw+aWKKhCczuIPCK0NSRCJxIzgseW2ILQTsDqhPJfjLtWFb5JbWJLhDcXsIkPTB+LfCA8w1DIidCzDzftCM9iTvxWnpPx16c2FZ4BQCoZQk0EISfCSgTZvvBQvJFx4milDARVWCE+GTGrgHFC5nzBSzLsEVaCS9VBBUEnXA79Ul6ElVxZuqgQMSPINcgSQc4JpzPoiBlBrCzdTuJTXgSxZNBUQDgRyRvB4oSGIOWEroKQExf2bArjRCqvQsSMINMgjxBknLi4R6UiZXmMsJJXASSS4QRBwonLe3LvXJZZRq7CA/5HsyzLstpjHjIjEMlwNWHKBbwT4/27nWA6Kq6KwJblVfl2SY2A3b6NASY0TnQyItVFYGhN+E2DonGijoBYqqKqHgiGuj+8+u6yVH0EAIDJC0UyVJVVsiSPhRNL8DO69YVoTJgMDQg5wolF8WXCpULieG+p3hPlQn2pMuh7vf9pNQEACO5Pk/lcBIwToDsx1JIZAP68OCEEH5piLGrCtBvJNbcCUxuzy6OqX0jPXJzAbi4Q8pRGhLfzUydM4xrZxFr6oC6PKgkc9/JIERDy7ItydNtUlqaLPxJ3x1FzTeAS+uxlqsUE69Wvz/ThSIUmggR9+fNPx1TNBOwYLgFI/sRENRPYG+Q6iEnT0X2pWqfEFeFe84S3+OHRthztxNrHrinB7xeYN27NTjx52TuaGiSlDXYVAm4bTAjtDZLUBhNC7scGxH1EwGyDESHxIwLibmrI1pntCM0NkpzAqELiwwbUbe2Q1QYzQoMTDARmFRIPNuDOF4asIpgRct7O7KBCwGmDDeF4qUolEHL2XEQaUTixTmUQpglvNWBUyKdJkQxcNmCMyKcJBHw24J5r5NPPzjZsFgAAV2NMpn2pXs+JwtKvc0ejgnPwOs6dT4RmEedWMxRP8Pr3bEIopuAdzFBcwevjxzsWBGz5GE+HOyNgg0dM3wUB3Ttw07sioKd3OwhTxNp3OAdUhMF3PIa0I4Sc0yMneLBPH8dx90k0FTYtHxkwRd8AuHCWwRa9ay60Z92AJ/qaChuHbKCJvoZgKvxBxRDQTq8bYS7+gWPP7aLCxlaYQRzHPAQHFWz99wwBRjiEOU987Q/eaggblvlHLkYsZMLXEOZC4VcIG6nwK4SFVPglgs2GLVv4BwS7Da+3TOEfEOw2bLnCd9i+GmQYEWQQBmHLFP6ZN3QjujpGIZw4QRW+C8KWJ3wnI17fcoTvhLBlCd8tHX+yAfT/VrBH6BF6hB6hR+gRzOMvB2bOAW4rXJIAAAAASUVORK5CYII=" width="260" height="180" alt="A straight blue slab and a straight yellow plank"><figcaption>Ours: size, then turn.</figcaption></figure><figure><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQQAAAC0BAMAAACAm0/4AAAAJ1BMVEX8/PyHzuvWqDmVlZW3jy9WiEq/UTqCZR+fQi9kXHpOR2A7aKohPmjUU4yJAAADv0lEQVR42u2cP5LaMBTGn4S2wDTmBsyewDN7gRQcILMz9NvlKindpnOfhgOkSJeKGU7g4QbQ5I8nAVLAguyVbT1Zz88sUoNhbPj5+z49aSRATMG2RRkAwK8X6Ni+wHGnP5f2l2ZA0+wRImBH8NXG7ggZlRiS3QcGI9wRfPaHnRNCBMEIurpkjxDBezIidUTI2FWIKGk4esTRBSEDCHUh4kfI4F0ZMb7pwZoXYeL5M3ddVYjutS7EIY7U04VQF7gQjg4Iy2AEAIAgHbrvMI7jIarwR/X8gb8/hSy4IkwGoUIcjKCePIYeERBuC2E5CBVEMGKICFlQISBwIUyo5yzBiIDQBSEKKrAhiKBCQBgEws+hq7DddkbosNZ0/vBd3JMK8Zv5q0zYjZidH48sCC8AADDiVuF64Y4BQZx9SPw4YYHwkbikubzVa7Ea+XHCBSHW+oOHpuavR9/w5MnaRxiu1XGuvfrve8Ocxff0RbVoAwA/DPmclcMQE2fhgyEKm9NhQqdCc5sDHDba81GSEyMUlVQUV/FGowQAQM5xYfY2WF+dmLWF2TNCXAAAzDb1eSqFuV0eNa1OQdyH7brgtMhzUUHOVs03fynDaeXO7QusWR51IcAMk/YiWMhzvoXHmVf1HUrTY+M5ae0k0suwrTAm6GVCepNDIgmE/7mLajGhIQwbcL62jIB8l/iSDPnoNY6sixxIKwUtQgI8Tdp3Q+PQ3b8RMX8W+OMoTN/UuysVYqIooFUomBEEnxFpzdyBQYV4AJ2SIgooBJKqcIPVseBFENqMqX+EYihGCCIUVBZSRoSUrjDZIhSUkZAIC1JWhIKwX0jWJKIQCjoKDaG0y7JfV2Ugq091K24Pz/B3qeEldBVSfL4e6+tdp0UHnQJ0oD5UOGuxgK+Gl/crn0CtS58LMFLUAD1RIFhR6F6iRbFcAF7UxcIoCo7Ceg36AUeBsASzDI6hQFiCXIlHUVhagt8MqOmo7pY4bYkgusjJkifvCC4U9ZZ02Bh6fh3JSntleEs0hL3zaKuvw+ZoSzSE0vB8yB3Xd/XLDPIYLFHGcfJ0O7hNAmt5qpaoBhsOOfha6q7IU7JEGW3wKUUdz3ZambjVbs8d8hxom7LoDVRSlFVYN591yDfUCKvW8wj9UPZFicoPaWEDjRRCV2GFuJBACokeG7ynQtnbQCWFRNlAIoVyHqJzmELl3/kcEdbdYn39Eogzjb/fWWNpYv8IZpptnyqYm/b3kVsmBAuavn9z/4YmfC0/IASEgBAQAkJACAg3gfAf7FK/N0gz+YwAAAAASUVORK5CYII=" width="260" height="180" alt="The slab and plank are squashed into slanted shapes"><figcaption>Changed: turn, then size.</figcaption></figure></div>
+<p>A plank’s 5 m must run along the plank. Turn it first, and the 5 m stretches it sideways across the world instead, so its square corners go slanted. That’s true in any engine.</p>
+<h3>Y points down in the picture</h3>
+<div class="wide"><img src="data:image/png;base64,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" width="640" height="360" style="width:100%;height:auto;display:block" alt="The whole scene upside down"><p class="src" style="margin-top:8px">Changed: glam’s version without the flip.</p></div>
+<p>In our world y goes up. In <a href="https://github.com/KhronosGroup/Vulkan-Tutorial/blob/main/en/03_Drawing_a_triangle/02_Graphics_pipeline_basics/01_Shader_modules.adoc">a Vulkan picture it goes down</a>, the way it does on a web page. The minus in −1.732 turns it over. We didn’t write that minus: glam, our maths library, keeps a version of the function for each graphics system, and we call the one in <code>vulkan</code>. Its <code>directx</code> one has no minus, and draws this.</p>
+<h3>60° from top to bottom</h3>
+<div class="wide"><svg viewBox="0 0 364 205" role="img" aria-label="Our wide picture with its middle square outlined" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><use href="#render"/><rect x="79.6" y="1.5" width="204.8" height="201.8" fill="none" stroke="#13242e" stroke-width="3"/></svg></div>
+<p>We chose how much the camera sees: <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L13">60° between the top and bottom edges</a>. The width follows from the picture’s shape. We drew the scene again at 360×360, and every pixel matched the outlined part of this wide one. A wider picture shows more at the sides, and nothing changes size.</p>
+<p>It’s where the 1.732 comes from. Half of 60° is 30°. One metre ahead, the top edge of the view is 0.577 m up (the tangent of 30°), and 1 ÷ 0.577 = 1.732. The picture is 1.778 times as wide as it’s tall, so x gets 1.732 ÷ 1.778 = 0.974.</p>
+<h3>Straight up and straight down</h3>
+<div class="wide"><img src="data:image/png;base64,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" width="640" height="360" style="width:100%;height:auto;display:block" alt="The test scene from straight above, with the blue slab at the top"><p class="src" style="margin-top:8px">Our scene from its <code>above</code> viewpoint. −z is at the top, as in the drawings in steps 3 to 5.</p></div>
+<p>Knowing where the camera points isn’t enough. We also have to say which way is up in the picture, and normally that’s y. Look straight down and y points right at you, so it can’t be up the page too. For those two directions we picked another answer: −z is at the top when you look down, and at the bottom when you look up. <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/tests/picture.rs#L93-L106">A test</a> holds us to it.</p>
+</div></section>
+
+<section class="band"><div class="in"><h2>Our code</h2>
+<h3 style="margin-top:0">Who hands what to whom</h3>
+<ol class="flow">
+<li><b>The <code>groundwork</code> program</b><p>Turns <code>--position 3,4,11 --look-at 0,1,0</code>, or a viewpoint saved in the scene, into <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/groundwork/src/main.rs#L156-L167">a <code>Camera</code></a>: two points.</p></li>
+<li><b>Our <code>render</code> crate, using glam</b><p>Turns the <code>Camera</code> and the picture’s size into one matrix, a glam <code>Mat4</code>. It also subtracts the camera from each box’s position.</p></li>
+<li><b>ash, which lets Rust call Vulkan</b><p>Hands over <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L293-L312">the picture’s size and the 16 numbers</a>. The matrix goes as a <a href="how-boxes-reach-the-chip.html">push constant</a>.</p></li>
+<li><b>Our shader, in Slang</b><p>Runs once per corner of each box. Returns four numbers: x, y, z and w.</p></li>
+<li><b>Vulkan, on the chip</b><p>Cuts off what’s out of view, divides by w and stretches to pixels.</p></li></ol>
+<h3>The shader: steps 1 to 6</h3>
+<pre tabindex="0">float3 position = entity.position_from_camera
+    + rotate(corner.position * entity.size, entity.rotation);
+Point point;
+point.position = mul(clip_from_camera_relative, float4(position, 1));</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L43-L46">scene.slang, lines 43 to 46</a>
+<p>Read the first sum from the inside out: size, turn, move. That’s steps 1 to 4. The last line is steps 5 and 6.</p>
+<p>The name <code>clip_from_camera_relative</code> reads right to left, like the multiplying. Put camera-relative numbers in and get clip numbers out. If you ever feed it a world position, the name tells you it’s wrong.</p>
+<h3>The matrix: made once per picture</h3>
+<pre tabindex="0">let forward = (camera.look_at - camera.position)
+    .try_normalize()
+    .ok_or("The camera is at the very point it looks at, so it faces no direction.")?;
+let straight_up_or_down = forward.y.abs() == 1.0;
+let up = if straight_up_or_down {
+    DVec3::Z * forward.y
+} else {
+    DVec3::Y
+};
+let rotation = view::look_to_quat(forward, up).as_quat();
+let aspect_ratio = extent.width as f32 / extent.height as f32;
+Ok(proj::vulkan::perspective_infinite_reverse(
+    VERTICAL_FIELD_OF_VIEW,
+    aspect_ratio,
+    NEAREST_METRES,
+) * Mat4::from_quat(rotation))</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L341-L356">scene.rs, lines 341 to 356</a>
+<p><code>forward</code> is an arrow 1 long, from the camera towards the point it looks at. <code>try_normalize</code> makes it 1 long, and gives <code>None</code> if the two points are the same.</p>
+<p><code>look_to_quat</code> gives the turn in step 5, as a quaternion. <code>Mat4::from_quat</code> writes that turn as a matrix.</p>
+<p><code>perspective_infinite_reverse</code> gives the matrix in step 6. “Infinite” and “reverse” are about the 0.05, <a href="how-near-and-far-both-work.html">not the pixels</a>. The <code>*</code> multiplies the two. Rust lets a type say what <code>*</code> means for it, which Go and JavaScript don’t.</p>
+<h3>The turn: we do the sum ourselves</h3>
+<pre tabindex="0">float3 rotate(float3 vector, float4 quaternion)
+{
+    float3 twice_cross = 2 * cross(quaternion.xyz, vector);
+    return vector + quaternion.w * twice_cross + cross(quaternion.xyz, twice_cross);
+}</pre><a class="src" href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.slang#L29-L33">scene.slang, lines 29 to 33</a>
+<p>This is “quaternion × point × opposite” from <a href="how-quaternions-rotate.html">the quaternion page</a>, rearranged into fewer sums. To the shader, a quaternion is just four numbers, so we wrote the sum out. <code>cross</code> is built in: give it two arrows and it returns one at right angles to both.</p>
+<p>It only works if the quaternion’s length is 1. Otherwise the box comes out the wrong size as well as turned. So a debug build <a href="https://github.com/grodier/groundwork/blob/021630a0606fce67f638464178afe44d5c01216d/crates/render/src/scene.rs#L204">checks every one</a> before drawing.</p>
+</div></section>
+
+<section class="band sea"><div class="in"><h2>Try it</h2>
+<p>Two identical boxes stand straight ahead. One is 5 m away and the other 20 m. The near one is 100 pixels tall. How tall is the far one, and which step makes it so?</p>
+<details><summary>Show the answer</summary><p>25 pixels. It’s 4 times as far, and dividing by the distance makes it 4 times smaller. That’s step 7, which the chip does after our vertex shader returns.</p></details>
+<p style="margin-top:20px">Now follow a corner by hand: the one right below ours, at the bottom of the crate’s front right edge. In the 1-metre box it’s (0.5, 0, 0.5). The camera hasn’t moved. Where does it land?</p>
+<details><summary>Show the working</summary>
+<p><b>Size:</b> × 2 gives (1, 0, 1).<br><b>Turn:</b> none.<br><b>Move:</b> (−6, −4, −10) + (1, 0, 1) = (−5, −4, −9).</p>
+<p><b>Matrix</b>, one row at a time:<br>x: (0.94 × −5) + (−0.256 × −9) ≈ −2.39<br>y: (0.116 × −5) + (−1.675 × −4) + (0.425 × −9) ≈ 2.29<br>w: (−0.254 × −5) + (−0.254 × −4) + (−0.933 × −9) ≈ 10.69</p>
+<p><b>Divide:</b> −2.39 ÷ 10.69 ≈ −0.224, and 2.29 ÷ 10.69 ≈ 0.214.</p>
+<p><b>Pixels:</b> (−0.224 + 1) ÷ 2 × 640 ≈ 248, and (0.214 + 1) ÷ 2 × 360 ≈ 219.</p>
+<p>Without any rounding it’s 248.4 across and 218.6 down.</p>
+<div class="wide"><svg viewBox="0 0 364 205" role="img" aria-label="Our real picture with both corners marked. The second is straight below the first" fill="currentColor" font-family="Overpass,system-ui,sans-serif" font-size="14" ><use href="#render"/><path d="M141.3 0V204.75M0 124.3H364" stroke="#13242e" stroke-width="1" opacity=".55" fill="none"/><circle cx="141.3" cy="124.3" r="6" fill="#ff7dbe" stroke="#13242e" stroke-width="2"/><circle cx="139.2" cy="91.7" r="5" fill="none" stroke="#13242e" stroke-width="2"/></svg></div>
+<p>It’s almost straight below the first corner, and 57 pixels lower.</p></details>
+<p style="margin-top:20px">You turn the camera without moving it. What do we send the chip that’s different?</p>
+<details><summary>Show the answer</summary><p>Only the 16 numbers of the matrix. The boxes’ positions are measured from the camera, and that point stayed where it was. If the camera <em>moves</em>, each box’s <code>position_from_camera</code> changes too.</p></details>
+</div></section>
+
+<section class="band"><div class="in"><h2>Learn more</h2>
+<a class="video" href="https://www.youtube.com/watch?v=kYB8IZa5AuE"><svg viewBox="0 0 96 54" aria-hidden="true"><rect width="96" height="54" fill="var(--ink)"/><path d="M39 15L63 27L39 39Z" fill="var(--bg)"/></svg><span><b>Linear transformations and matrices</b><span>3Blue1Brown · about 11 minutes</span></span></a><p>What a matrix is, in moving pictures. Watch how the whole grid of space turns and stretches together. It’s in 2D, and ours does the same in 3D.</p>
+<a class="video" href="https://www.youtube.com/watch?v=U0_ONQQ5ZNM"><svg viewBox="0 0 96 54" aria-hidden="true"><rect width="96" height="54" fill="var(--ink)"/><path d="M39 15L63 27L39 39Z" fill="var(--bg)"/></svg><span><b>The Math behind (most) 3D games - Perspective Projection</b><span>Brendan Galea</span></span></a><p>Builds the matrix from step 6 piece by piece, including why it needs w.</p>
+<a class="video" href="https://www.youtube.com/watch?v=YO46x8fALzE"><svg viewBox="0 0 96 54" aria-hidden="true"><rect width="96" height="54" fill="var(--ink)"/><path d="M39 15L63 27L39 39Z" fill="var(--bg)"/></svg><span><b>Projection Matrices - Vulkan Game Engine Tutorial 13</b><span>Brendan Galea</span></span></a><p>The same thing as code, in C++ with Vulkan. That version has z pointing ahead and y pointing down, so its matrix lacks our two minus signs.</p>
+<ul class="read" style="margin-top:28px">
+<li><a href="https://learnopengl.com/Getting-started/Coordinate-Systems">LearnOpenGL: Coordinate Systems</a>. The best-known chapter on these spaces, with drawings. It’s for OpenGL, where y goes up in the picture and the third number runs from −1 to 1.</li>
+<li><a href="https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Camera_Transformations/03_transformation_matrices.html">Khronos: Transformation Matrices</a>. The official Vulkan tutorial’s version of these steps. It uses three matrices, called model, view and projection. Our size, turn and move do the first one’s job.</li>
+<li><a href="https://docs.vulkan.org/spec/latest/chapters/vertexpostproc.html#vertexpostproc-coord-transform">The Vulkan specification: Coordinate Transformations</a>. The exact rule for steps 7 and 8. Short, and readable now you know the words.</li>
+<li><a href="https://docs.rs/glam/0.34.4/glam/camera/rh/proj/vulkan/fn.perspective_infinite_reverse.html">glam: <code>perspective_infinite_reverse</code></a>. The function we call. Its “Source” link shows the 16 numbers being filled in.</li>
+<li><a href="https://www.3blue1brown.com/lessons/linear-transformations">3Blue1Brown: the same matrix lesson, written</a>. Good if you’d rather read than watch.</li></ul>
+<p>Next: <a href="how-near-and-far-both-work.html">how a box 10 cm away and one 10 km away both draw correctly</a>.</p>
+</div></section>
+
+<footer class="band"><div class="in"><p>Written 30 December 2026 about commit <a href="https://github.com/grodier/groundwork/commit/021630a0606fce67f638464178afe44d5c01216d">021630a</a>, which is <a href="https://github.com/grodier/groundwork/pull/42">PR 42</a> before it was merged. Covers <code>crates/render/src/scene.slang</code>, <code>crates/render/src/scene.rs</code>, <code>crates/render/tests/picture.rs</code>, <code>crates/groundwork/src/main.rs</code>, <code>crates/groundwork/tests/boxes.json</code> and <code>crates/world/src/lib.rs</code>.</p>
+<p><a href="index.html">All pages</a></p></div></footer>
+
+<script type="application/json" id="learn">{"question": "How does a box in the scene land on the right pixels?", "written": "2026-12-30", "kind": "engine", "group": "Drawing", "place": 70, "why_here": "Uses a quaternion to turn each box", "commits": {"021630a0606fce67f638464178afe44d5c01216d": ["crates/render/src/scene.slang", "crates/render/src/scene.rs", "crates/render/tests/picture.rs", "crates/groundwork/src/main.rs", "crates/groundwork/tests/boxes.json", "crates/world/src/lib.rs"]}}</script>
+<script>{
+const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')];
+let current=1;
+const show=step=>{
+  current=step;
+  steps.forEach((item,i)=>item.hidden=i+1!==step);
+  byId('position').textContent=`Step ${step} of ${steps.length}`;
+  byId('back').disabled=step===1;byId('next').disabled=step===steps.length;
+};
+const move=by=>{pause();show(current+by);steps[current-1].querySelector('h3').focus({preventScroll:true})};
+
+// Step 5: turn everything around the camera, a bit at a time. The points are measured from the camera.
+const crate=[[-7,-2,-9],[-5,-2,-9],[-5,-2,-11],[-7,-2,-11]],plank=[[-2.261, -3.4, -9.156], [1.835, -3.4, -12.024], [1.261, -3.4, -12.844], [-2.835, -3.4, -9.976]];
+const ahead=[-.254457,-.254457,-.933008].map(n=>n*13);
+const whole=2*Math.acos(.98296183),stick=[.12715328,-.13163637,-.01702812].map(n=>n/Math.sin(whole/2));
+const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d];
+const turned=(point,part)=>{
+  const angle=whole*part,side=cross(stick,point),along=stick.reduce((sum,n,i)=>sum+n*point[i],0);
+  return point.map((n,i)=>n*Math.cos(angle)+side[i]*Math.sin(angle)+stick[i]*along*(1-Math.cos(angle)));
+};
+const above=point=>[226+point[0]*14,218+point[2]*14].map(n=>n.toFixed(1));
+const drawTurn=part=>{
+  const at=point=>above(turned(point,part)).join(' '),shape=points=>`M${points.map(at).join('L')}Z`;
+  byId('turn-crate').setAttribute('d',shape(crate));byId('turn-plank').setAttribute('d',shape(plank));
+  byId('turn-sight').setAttribute('d',`M226 204L${at(ahead)}`);
+  const [x,y]=above(turned(crate[1],part));byId('turn-dot').setAttribute('cx',x);byId('turn-dot').setAttribute('cy',y);
+};
+const play=byId('play'),still=matchMedia('(prefers-reduced-motion:reduce)');
+let part=1,running=0,before=0;
+const pause=()=>{cancelAnimationFrame(running);running=0;play.textContent=part<1?'Play on':'Play the turn'};
+const frame=now=>{
+  part=Math.min(1,part+(now-(before||now))/3000);before=now;
+  drawTurn(part*part*(3-2*part));
+  if(part<1)running=requestAnimationFrame(frame);else pause();
+};
+play.onclick=()=>{
+  if(still.matches){part=part<1?1:0;drawTurn(part);play.textContent=part?'Show it before the turn':'Show it after the turn';return}
+  if(running)return pause();
+  if(part===1)part=0;
+  before=0;play.textContent='Pause';running=requestAnimationFrame(frame);
+};
+if(still.matches)play.textContent='Show it before the turn';
+play.hidden=false;
+
+// How far away the crate is
+const far=byId('far'),set=(id,values)=>{for(const key in values)byId(id).setAttribute(key,values[key])};
+const drawFar=()=>{
+  const metres=+far.value,x=32+metres*7.4,half=22.200000000000003,gap=half*4/metres,pixels=2/metres*Math.sqrt(3)*180,size=pixels*364/640;
+  set('far-lines',{d:`M32 84L${x} ${ 84-half }M32 84L${x} ${ 84+half }`});
+  set('far-crate',{x});
+  set('far-hit',{d:`M61.6 ${ 84-gap }V${ 84+gap }`});
+  set('far-seen',{x:182-size/2,y:102.4-size/2,width:size,height:size});
+  byId('far-sum').firstChild.data=`2 ÷ ${metres} × 1.732 × 180 = ${Math.round(pixels)} pixels tall`;
+  byId('far-sum').lastChild.textContent=`at ${metres} m`;
+};
+far.oninput=drawFar;byId('far-label').hidden=false;drawFar();
+
+// One row of the matrix at a time
+const pick=byId('pick'),grid=document.querySelector('.big');
+const showRow=name=>{
+  for(const button of pick.children)button.setAttribute('aria-pressed',button.dataset.pick===name);
+  for(const row of grid.rows)row.className=row.cells[0].textContent===name?'on':'';
+  for(const sum of byId('sums').children)sum.hidden=sum.dataset.row!==name;
+};
+pick.onclick=event=>{const name=event.target.dataset.pick;if(name)showRow(name)};
+pick.hidden=false;showRow('w');
+
+byId('back').onclick=()=>move(-1);byId('next').onclick=()=>move(1);
+byId('back').parentElement.hidden=false;show(1);
+}</script>
+</body></html>
