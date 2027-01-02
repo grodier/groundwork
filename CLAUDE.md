@@ -25,7 +25,9 @@ George is learning Rust and knows Go and JavaScript well. `/checkpoint` collects
 
 Write for a busy reader on a phone. Lead with the outcome. Every sentence tells the reader
 something they lack; cut the rest. Plain words over jargon; name the thing, not its category.
-Skip what the diff, CI or the code already shows. Comments only on public API, and only to
-say why. For PRs, issues, docs and explanations, load the `plain-language` skill.
+Skip what the diff, CI or the code already shows. Code should be clear without comments.
+Public API may have ones that say why. Anywhere else, a comment is the last resort: first try
+a better name, a refactor or a simpler solution. If none works, start it `why: `. For PRs,
+issues, docs and explanations, load the `plain-language` skill.
 
 Never put Claude session links in commits, PRs or issues: the repo is public.
