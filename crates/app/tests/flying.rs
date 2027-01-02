@@ -58,7 +58,6 @@ fn w_goes_where_you_look_and_e_goes_straight_up() {
         up: true,
         ..Keys::default()
     };
-    // A 3-4-5 triangle.
     let ahead_and_down = dvec3(0.0, -3.0, -4.0);
     assert_flies(ahead_and_down, forward(), dvec3(0.0, -3.0, -4.0));
     assert_flies(ahead_and_down, up(), dvec3(0.0, 5.0, 0.0));

@@ -33,7 +33,6 @@ pub fn fly(camera: &mut Camera, keys: &Keys, elapsed: Duration) {
     } else {
         METRES_PER_SECOND
     };
-    // Normalizing would turn the rounding left by opposite keys into full speed.
     camera.position += direction.clamp_length_max(1.0) * speed * elapsed.as_secs_f64();
 }
 
