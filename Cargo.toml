@@ -19,6 +19,7 @@ unsafe-crates = ["app", "render"]
 
 [workspace.metadata.library-users]
 ash = ["render"]
+clap = ["groundwork"]
 egui = ["render", "tools"]
 egui-ash-renderer = ["render"]
 getrandom = ["world"]
