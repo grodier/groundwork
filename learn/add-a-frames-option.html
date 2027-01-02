@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Add a --frames option to bench</title>
+<meta name="claude:search" content="A guided lesson for a programmer who knows Go or JavaScript and no Rust. In thirteen small steps you add a --frames option to groundwork's bench command, with the exact code, command and output for each. It uses one Rust idea: Result, parse, map_err and ?, which turn typed text into a number or an error.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#17323e);--ink:light-dark(#13242e,#e6f0ee);--soft:light-dark(#ecebdc,#152a34);--mag:light-dark(#b30d62,#ff7dbe)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,system-ui,sans-serif}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.sea{background:var(--sea)}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 4px}
+p{max-width:66ch;margin:0 0 14px}.lead{font-size:20px}
+a{color:var(--mag);text-underline-offset:3px}code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:44px}
+pre,.run{margin:0 0 14px;padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,monospace}pre{background:var(--soft);overflow-x:auto}
+a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{font-size:15px}
+.type,.run{background:none;border:2px solid var(--ink)}
+.run div{padding-left:2em;text-indent:-2em}.run span{white-space:nowrap}.label{font-size:15px;font-weight:700;margin:0 0 4px}
+mark{background:var(--sea);color:inherit;font-weight:700}
+</style></head><body>
+
+<header class="band sea"><div class="in"><h1>Add a --frames option to bench</h1>
+<p class="lead">In about 20 minutes, you’ll make <code>bench</code> draw as many frames as you ask for: 30 for a quick answer, or 3,000 for a steadier one.</p>
+<div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span> <span>--frames</span> <span>30</span></div></div>
+<pre tabindex="0">Drew 30 frames of 1280x720 with llvmpipe
+                     median    worst
+Processor            0.0 ms   0.1 ms
+Graphics             2.1 ms   2.6 ms
+Submit to finished   2.2 ms   2.7 ms
+Whole frame          2.3 ms   2.8 ms
+Loading the file took 0.1 ms</pre>
+<p>This came from Linux. Yours will say KosmicKrisp, your screen’s size and other times.</p>
+<p>It uses one Rust idea. Turning text into a number can fail, so it gives back a <code>Result</code>: the number or an error, never both.</p>
+<p>Nothing depends on this change, so you can stop or skip it whenever you like.</p></div></header>
+
+<section class="band"><div class="in"><h2>Before you start</h2>
+<p>On your Mac, in the groundwork folder, make a branch to work on. It starts at the commit this page was written for, so the line numbers match:</p>
+<div class="run"><div><span>git</span> <span>switch</span> <span>main</span></div><div><span>git</span> <span>pull</span></div><div><span>git</span> <span>switch</span> <span>-c</span> <span>add-frames-option</span> <span>6ec1b36</span></div><div><span>cd</span> <span>crates/groundwork</span></div></div>
+<p>Stay in that folder. Every file you’ll edit is in its <code>src</code>. Now ask for 30 frames. The first time may take a few minutes:</p>
+<div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span> <span>--frames</span> <span>30</span></div></div>
+<p class="label">You see</p><pre tabindex="0">Unknown argument: --frames
+…</pre>
+<p>The help comes after it, so scroll up.</p>
+<p>In each step, save the file before you run the command. Press ↑ to bring back a command you’ve typed before. Lines that start “Compiling”, “Finished” or “Running” don’t matter. “…” marks what’s left out here. Long code scrolls sideways, and an indented line belongs to the command above it.</p></div></section>
+
+<section class="band"><div class="in"><h2>Thirteen small steps</h2>
+<ol class="steps">
+<li><h3>1. Ask for a count</h3><p><code>time_frames</code> draws the frames. In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/bench.rs#L20-L26"><code>bench.rs</code></a>, find <code>height: u32,</code> and add the marked line below it. <code>usize</code> is Rust’s type for a count.</p>
+<pre class="type" tabindex="0">    height: u32,
+<mark>    frame_count: usize,</mark>
+) -&gt; Result&lt;(String, Vec&lt;TimedFrame&gt;), Box&lt;dyn Error&gt;&gt; {</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0061]: this function takes 6 arguments but 5 arguments were supplied
+   --&gt; crates/groundwork/src/bench.rs:145:13
+…
+error[E0061]: this function takes 6 arguments but 5 arguments were supplied
+   --&gt; crates/groundwork/src/main.rs:314:28
+…
+error: could not compile `groundwork` (bin "groundwork" test) due to 2 previous errors; 1 warning emitted</pre>
+<p>Before anything runs, Rust lists every place that needs the count. JavaScript would have passed <code>undefined</code>.</p>
+<details><summary>If it looks different</summary><p>If 5 tests pass, save <code>bench.rs</code> and run it again.</p></details></li>
+<li><h3>2. Give the test a count</h3><p>The first place is a test, which needs only one frame. Further down <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/bench.rs#L144"><code>bench.rs</code></a>, find <code>time_frames(&amp;mut entities</code> and add <code>, 1</code>.</p>
+<pre class="type" tabindex="0">… &amp;camera, 8, 8<mark>, 1</mark>).unwrap();</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0061]: this function takes 6 arguments but 5 arguments were supplied
+   --&gt; crates/groundwork/src/main.rs:314:28
+…
+error: could not compile `groundwork` (bin "groundwork" test) due to 1 previous error; 1 warning emitted</pre>
+<p>The errors are your to-do list, and one is left.</p>
+<details><summary>If it looks different</summary><p>“missing <code>,</code>” means there’s no comma between <code>8</code> and <code>1</code>.</p></details></li>
+<li><h3>3. Give <code>bench</code> a count</h3><p>In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L314-L320"><code>main.rs</code></a>, find <code>bench::time_frames(</code> and add <code>30,</code> as its last argument.</p>
+<pre class="type" tabindex="0">    let (driver, frames) = bench::time_frames(
+        &amp;mut scene.entities,
+        &amp;stress_test_shapes,
+        &amp;camera,
+        width,
+        height,
+<mark>        30,</mark>
+    )?;</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span></div></div>
+<p class="label">You see</p><pre tabindex="0">warning: unused variable: `frame_count`
+…
+Drew 300 frames of …
+…</pre>
+<p>It compiles but still draws 300, and the warning says why: nothing uses your count.</p>
+<details><summary>If it looks different</summary><p>“expected <code>usize</code>, found <code>u32</code>” means <code>30,</code> is above <code>width,</code> or <code>height,</code>. Move it below both.</p></details></li>
+<li><h3>4. Use the count</h3><p>In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/bench.rs#L43-L46"><code>bench.rs</code></a>, find <code>.take(</code> and change <code>TIMED_FRAMES</code> to <code>frame_count</code>.</p>
+<pre class="type" tabindex="0">.take(WARM_UP_FRAMES + <mark>frame_count</mark>)</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span></div></div>
+<p class="label">You see</p><pre tabindex="0">warning: constant `TIMED_FRAMES` is never used
+…
+Drew 30 frames of …
+…</pre>
+<p>Now <code>bench</code> draws 30, and a new warning names what you no longer need.</p>
+<details><summary>If it looks different</summary><p>“Drew 320 frames” means you changed <code>WARM_UP_FRAMES</code>. Put it back, and change the name after the <code>+</code>.</p></details></li>
+<li><h3>5. Delete what nothing uses</h3><p>Near the top of <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/bench.rs#L11"><code>bench.rs</code></a>, delete this line.</p>
+<pre class="type" tabindex="0">const TIMED_FRAMES: usize = 300;</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span></div></div>
+<p class="label">You see</p><pre tabindex="0">Drew 30 frames of …
+…</pre>
+<p>The warning has gone.</p>
+<details><summary>If it looks different</summary><p>“cannot find value <code>WARM_UP_FRAMES</code>” means you deleted the line above. Put back <code>const WARM_UP_FRAMES: usize = 10;</code>.</p></details></li>
+<li><h3>6. Turn text into a number</h3><p>Now the count has to come from what you type. In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L169-L173"><code>main.rs</code></a>, find <code>fn open(scene_file</code> and add this function above it.</p>
+<pre class="type" tabindex="0"><mark>fn parse_frame_count(count: &amp;str) -&gt; Result&lt;usize, String&gt; {
+    count.parse()
+}</mark>
+
+fn open(scene_file: &amp;str, …</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0271]: type mismatch resolving `&lt;usize as FromStr&gt;::Err == String`
+   --&gt; crates/groundwork/src/main.rs:176:11
+    |
+176 |     count.parse()
+    |           ^^^^^ expected `String`, found `ParseIntError`</pre>
+<p><code>parse</code> can give the number you promised, but its error is a <code>ParseIntError</code>, and you promised words, in a <code>String</code>.</p><p><a href="https://doc.rust-lang.org/book/ch02-00-guessing-game-tutorial.html#comparing-the-guess-to-the-secret-number">More on <code>parse</code></a></p>
+<details><summary>If it looks different</summary><p>“expected <code>Result&lt;usize, String&gt;</code>, found <code>()</code>” means there’s a semicolon after <code>parse()</code>. Remove it: a function returns its last line only if that has no semicolon.</p></details></li>
+<li><h3>7. Put the error in words</h3><p>In the function you just wrote, change <code>count.parse()</code> to these three lines.</p>
+<pre class="type" tabindex="0">fn parse_frame_count(count: &amp;str) -&gt; Result&lt;usize, String&gt; {
+<mark>    count
+        .parse()
+        .map_err(|_| format!("Not a number of frames: {count}"))</mark>
+}</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">warning: function `parse_frame_count` is never used
+…
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in …</pre>
+<p><code>map_err</code> changes the error and leaves a number alone. <code>|_|</code> starts a function that ignores what it’s given, like <code>_ =&gt;</code> in JavaScript.</p><p><a href="https://doc.rust-lang.org/std/result/enum.Result.html#method.map_err">More on <code>map_err</code></a></p>
+<details><summary>If it looks different</summary><p>“closure is expected to take 1 argument” means you typed <code>||</code> instead of <code>|_|</code>.</p></details></li>
+<li><h3>8. Ask the options for the count</h3><p>In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L314-L320"><code>main.rs</code></a>, find the <code>30,</code> from step 3 and replace it.</p>
+<pre class="type" tabindex="0">        height,
+<mark>        options.frame_count,</mark>
+    )?;</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0609]: no field `frame_count` on type `BenchOptions&lt;'_&gt;`
+   --&gt; crates/groundwork/src/main.rs:326:17
+    |
+326 |         options.frame_count,
+    |                 ^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `viewpoint_name`, `size`, `added_shape_count`</pre>
+<p>You’ve used the count before it exists, so Rust names the type that needs it.</p>
+<details><summary>If it looks different</summary><p>“cannot find value <code>option</code>” means the <code>s</code> of <code>options</code> is missing.</p></details></li>
+<li><h3>9. Make room for it</h3><p>In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L274-L278"><code>main.rs</code></a>, find <code>struct BenchOptions</code> and add the marked line.</p>
+<pre class="type" tabindex="0">struct BenchOptions&lt;'a&gt; {
+    viewpoint_name: Option&lt;&amp;'a str&gt;,
+    size: Option&lt;(u32, u32)&gt;,
+    added_shape_count: u32,
+<mark>    frame_count: usize,</mark>
+}</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0063]: missing field `frame_count` in initializer of `BenchOptions&lt;'_&gt;`
+   --&gt; crates/groundwork/src/main.rs:299:8
+    |
+299 |     Ok(BenchOptions {
+    |        ^^^^^^^^^^^^ missing `frame_count`</pre>
+<p>Go would quietly fill the new field with 0. Rust makes you give it a value.</p>
+<details><summary>If it looks different</summary><p>If it names <code>OpenOptions</code> or <code>PictureOptions</code>, the line is in the wrong struct. Move it to <code>BenchOptions</code>.</p></details></li>
+<li><h3>10. Keep 300 as the default</h3><p>In <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L280-L297"><code>main.rs</code></a>, find <code>fn parse_bench_options</code>, just below that struct, and add one line at its top and one in <code>Ok(BenchOptions {</code>, near its end.</p>
+<pre class="type" tabindex="0">    let (mut viewpoint_name, mut size, mut added_shape_count) = (None, None, 0);
+<mark>    let mut frame_count = 300;</mark>
+…
+    Ok(BenchOptions {
+        viewpoint_name,
+        size,
+        added_shape_count,
+<mark>        frame_count,</mark>
+    })</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span></div></div>
+<p class="label">You see</p><pre tabindex="0">warning: variable does not need to be mutable
+…
+warning: function `parse_frame_count` is never used
+…
+Drew 300 frames of …
+…</pre>
+<p><code>bench</code> draws 300 again. <code>mut</code> lets a variable change, and Rust warns because nothing changes it yet.</p>
+<details><summary>If it looks different</summary><p>“cannot find value <code>frame_count</code>” means the first line is missing. “missing field <code>frame_count</code>” means the second is.</p></details></li>
+<li><h3>11. Read the option</h3><p>In the same function, find <code>_ =&gt; return Err</code> and add the marked line above it. It has one <code>?</code>, where the line above has two.</p>
+<pre class="type" tabindex="0">"--add-shapes" =&gt; …
+<mark>"--frames" =&gt; frame_count = parse_frame_count(value()?),</mark>
+_ =&gt; return Err(…</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>test</span> <span>--release</span> <span>--bins</span></div></div>
+<p class="label">You see</p><pre tabindex="0">error[E0308]: mismatched types
+   --&gt; crates/groundwork/src/main.rs:297:41
+…
+297 |             "--frames" =&gt; frame_count = parse_frame_count(value()?),
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected integer, found `Result&lt;usize, String&gt;`
+…
+help: use the `?` operator to extract the `Result&lt;usize, String&gt;` value, propagating a `Result::Err` value to the caller
+    |
+297 |             "--frames" =&gt; frame_count = parse_frame_count(value()?)?,
+    |                                                                    +</pre>
+<p>A <code>Result</code> might be an error, so you can’t use it as a number yet. Rust shows the fix under “help”.</p>
+<details><summary>If it looks different</summary><p>If 5 tests pass, you’ve already typed a second <code>?</code>, after the last <code>)</code>. Delete it to see the error.</p></details></li>
+<li><h3>12. Take the number out</h3><p>In the line you just added, type the <code>?</code> that Rust suggested, before the comma.</p>
+<pre class="type" tabindex="0">… parse_frame_count(value()?)<mark>?</mark>,</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span> <span>--frames</span> <span>30</span></div></div>
+<p class="label">You see</p><pre tabindex="0">Drew 30 frames of …
+…</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span> <span>--frames</span> <span>lots</span></div></div>
+<p class="label">You see</p><pre tabindex="0">Not a number of frames: lots
+…</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span></div></div>
+<p class="label">You see</p><pre tabindex="0">Drew 300 frames of …
+…</pre>
+<p><code>?</code> takes the number out, or returns the error to the caller at once, like Go’s <code>if err != nil { return err }</code>.</p><p><a href="https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html#the--operator-shortcut">More on <code>Result</code> and <code>?</code></a></p>
+<details><summary>If it looks different</summary><p>“Unknown argument: --frames”, with a warning about an “unreachable pattern”, means your line is below <code>_ =&gt;</code>, which matches everything. Move it above.</p></details></li>
+<li><h3>13. Tell people about it</h3><p>In <code>HELP</code>, at the top of <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L18-L54"><code>main.rs</code></a>, find <code>bench &lt;scene.json&gt;</code>, <code>then times 300</code> and <code>-h, --help</code>, and make the three marked changes. The middle one adds <code>, or --frames</code>.</p>
+<pre class="type" tabindex="0">       groundwork bench &lt;scene.json&gt; [--from &lt;viewpoint&gt;]
+                        [--size &lt;width&gt;x&lt;height&gt;] [--add-shapes &lt;count&gt;]
+<mark>                        [--frames &lt;count&gt;]</mark>
+…
+                 Draws 10 frames to warm up, then times 300<mark>, or --frames</mark>
+…
+                 by itself, in view from the scene's first viewpoint
+<mark>  --frames       Frames for `bench` to time [default: 300]</mark>
+  -h, --help     Print help</pre>
+<p class="label">Run</p><div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>--help</span></div></div>
+<p class="label">You see</p><pre tabindex="0">       groundwork bench &lt;scene.json&gt; [--from &lt;viewpoint&gt;]
+                        [--size &lt;width&gt;x&lt;height&gt;] [--add-shapes &lt;count&gt;]
+                        [--frames &lt;count&gt;]
+…
+                 Draws 10 frames to warm up, then times 300, or --frames
+…
+  --frames       Frames for `bench` to time [default: 300]
+  -h, --help     Print help</pre>
+<p>Rust can’t tell you when the help is out of date, because to Rust it’s only text.</p>
+<details><summary>If it looks different</summary><p>“expected <code>;</code>” means you typed <code>"</code> around <code>bench</code>, which ends the string. Use backticks.</p></details></li>
+</ol></div></section>
+
+<section class="band sea"><div class="in"><h2>Then try it alone</h2>
+<p>This says “Not a size: 640xtall”:</p>
+<div class="run"><div><span>cargo</span> <span>run</span> <span>--release</span> <span>--</span> <span>bench</span> <span>tests/boxes.json</span> <span>--size</span> <span>640xtall</span></div></div>
+<p>Make it say which half is wrong:</p>
+<pre tabindex="0">--size 640xtall   Not a height: tall
+--size widex480   Not a width: wide
+--size big        Not a size: big</pre>
+<p>Change only <code>parse_size</code> in <a href="https://github.com/grodier/groundwork/blob/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a/crates/groundwork/src/main.rs#L249-L253"><code>main.rs</code></a>. Keep <code>split_once</code>, which cuts the text at the <code>x</code>, and <code>ok_or</code>, which turns “no x” into an error. You can put <code>?</code> after <code>ok_or</code> too. End with <code>Ok(…)</code>, as <code>parse_bench_options</code> does.</p>
+<details><summary>Show the answer</summary>
+<pre tabindex="0">fn parse_size(size: &amp;str) -&gt; Result&lt;(u32, u32), String&gt; {
+    let (width, height) = size.split_once('x').ok_or(format!("Not a size: {size}"))?;
+    let width = width.parse().map_err(|_| format!("Not a width: {width}"))?;
+    let height = height
+        .parse()
+        .map_err(|_| format!("Not a height: {height}"))?;
+    Ok((width, height))
+}</pre>
+<p><code>Ok((width, height))</code> wraps the two numbers in a <code>Result</code>. Rust sees from the first line that both are <code>u32</code>.</p></details></div></section>
+
+<section class="band"><div class="in"><h2>When you’re done</h2>
+<p>To throw it away:</p>
+<div class="run"><div><span>git</span> <span>restore</span> <span>.</span></div><div><span>git</span> <span>switch</span> <span>main</span></div><div><span>git</span> <span>branch</span> <span>-d</span> <span>add-frames-option</span></div></div>
+<p>To keep it, run this instead, then ask Claude to add a test and the README’s line, and open the PR:</p>
+<div class="run"><div><span>git</span> <span>commit</span> <span>-am</span> <span>"Let</span> <span>bench</span> <span>draw</span> <span>as</span> <span>many</span> <span>frames</span> <span>as</span> <span>you</span> <span>ask"</span></div><div><span>git</span> <span>push</span> <span>-u</span> <span>origin</span> <span>add-frames-option</span></div></div></div></section>
+
+<footer class="band sea"><div class="in"><p>Written 2 January 2027 about commit <a href="https://github.com/grodier/groundwork/commit/6ec1b3655ccfcfdea4059d9f6514418e8e353b8a">6ec1b36</a>. Covers <code>crates/groundwork/src/bench.rs</code>, <code>crates/groundwork/src/main.rs</code>.</p>
+<p>Every step and the answer were run on Linux, with Rust 1.101. Nothing was run on a Mac.</p>
+<p><a href="index.html">All pages</a></p></div></footer>
+
+<script type="application/json" id="learn">{"question": "Add a --frames option to bench, step by step", "written": "2027-01-02", "kind": "engine", "group": "Rust", "place": 110, "why_here": "A Rust change to make yourself, in about 20 minutes", "commits": {"6ec1b3655ccfcfdea4059d9f6514418e8e353b8a": ["crates/groundwork/src/bench.rs", "crates/groundwork/src/main.rs"]}}</script>
+</body></html>
