@@ -164,6 +164,15 @@ impl Desktop {
         });
         last
     }
+
+    #[track_caller]
+    fn wait_until_app_has_mouse(&self, view: impl Fn(&Screen) -> Vec<[u8; 3]>) {
+        let start = view(&self.screen());
+        self.wait_until("the mouse turn the view", |screen| {
+            self.xdotool("mousemove_relative -- 0 -100");
+            view(screen) != start
+        });
+    }
 }
 
 struct Screen {
@@ -302,15 +311,10 @@ fn the_mouse_and_keys_fly_you_around() {
         let [x, y] = [degrees_right, degrees_down].map(|degrees| degrees * MOUSE_STEPS_PER_DEGREE);
         desktop.xdotool(&format!("mousemove_relative -- {x} {y}"));
     };
-    let start = desktop.screen();
-    let start: Vec<_> = start
-        .view_without_debug_box((left, top), 1280, 720)
-        .collect();
-    desktop.wait_until("the new window start taking mouse movements", |screen| {
-        turn(0, -10);
-        !screen
+    desktop.wait_until_app_has_mouse(|screen| {
+        screen
             .view_without_debug_box((left, top), 1280, 720)
-            .eq(start.iter().copied())
+            .collect()
     });
     turn(0, 180);
     desktop.wait_for_picture(&straight_down, 1280, 720);
@@ -394,11 +398,24 @@ fn the_mouse_and_keys_fly_you_around() {
 #[test]
 fn freeing_the_mouse_keeps_you_still_until_you_click() {
     let desktop = Desktop::start("free_mouse");
+    let active_window = || desktop.xdotool("getactivewindow").trim().to_owned();
+
+    let mut other_app = desktop.open_boxes("above");
+    let straight_down = Camera::looking_at(dvec3(0.0, 16.0, 0.0), DVec3::ZERO).unwrap();
+    let other_corner = desktop.wait_for_picture(&straight_down, 1280, 720);
+    // why: an app takes the mouse when its window opens. Later, that would steal a click.
+    desktop.wait_until_app_has_mouse(|screen| {
+        screen
+            .view_without_debug_box(other_corner, 1280, 720)
+            .collect()
+    });
+    let other_window = active_window();
+
     let app = desktop.open_boxes("front");
     let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
     desktop.wait_for_picture(&front, 1280, 720);
-    let active_window = || desktop.xdotool("getactivewindow").trim().to_owned();
     let window = active_window();
+    desktop.xdotool(&format!("windowmove --sync {other_window} 700 400"));
     desktop.xdotool(&format!(
         "windowsize --sync {window} 640 360 windowmove --sync {window} 0 0"
     ));
@@ -417,13 +434,6 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
         });
         desktop.xdotool("click 1");
     };
-
-    let mut other_app = desktop.open_boxes("above");
-    desktop.wait_until("another window", |_| active_window() != window);
-    let other_window = active_window();
-    desktop.xdotool(&format!("windowmove --sync {other_window} 700 400"));
-    desktop.xdotool("key Escape");
-    click();
 
     for free_the_mouse in [
         "key Escape",
