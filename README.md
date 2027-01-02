@@ -27,7 +27,14 @@ To make drawing harder, give `open` or `bench` `--add-shapes 10000`. It adds tha
 | Click | Takes the mouse back |
 | Cmd+Q on a Mac, or the close button | Quits |
 
-The window's top left shows how long the processor and the graphics chip each worked on the latest frame they finished, and the worst in the last second. Waiting for each other or the screen doesn't count, nor does fetching mouse and key events from the system.
+The box at the window's top left changes four times a second:
+
+| Line | Says |
+|---|---|
+| FPS | How many frames were drawn in the last second. The screen limits it. |
+| Processor, Graphics | How long each worked on the latest frame it finished, and on the slowest in the last second. Waiting for each other or the screen doesn't count, nor does fetching mouse and key events from the system. |
+| Position | Where you are in metres, as x, y, z, like in the scene file |
+| Facing | The compass direction, then how far up or down you look. North is -Z, and east is +X. |
 
 The window opens with the mouse taken, so press Escape before you use the close button.
 
@@ -40,4 +47,4 @@ The window opens with the mouse taken, so press Escape before you use the close 
 | Submit to finished | From handing the frame over until we see the chip has finished |
 | Whole frame | Processor plus submit to finished |
 
-If the driver can't time the graphics chip, Graphics shows "n/a", in the window too. Without `--release`, every time is too high.
+If the driver can't time the graphics chip, Graphics shows "n/a", in the window too. FPS shows it until frames have been drawn for a whole second. Without `--release`, every time is too high.

@@ -16,7 +16,7 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
-use tools::{AddedShapes, FrameTimes, TextPanel};
+use tools::{AddedShapes, DebugText, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
@@ -92,7 +92,7 @@ fn fly_until_closed(
     let mut skips_next_motion = false;
     let opened = Instant::now();
     let mut last_frame = opened;
-    let mut frame_times = FrameTimes::default();
+    let mut debug_text = DebugText::default();
     let mut text_panel = TextPanel::default();
     loop {
         // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
@@ -150,7 +150,7 @@ fn fly_until_closed(
             continue;
         }
         added_shapes.move_to(started - opened, entities);
-        let text = frame_times.text(started);
+        let text = debug_text.text(started, camera.position, camera.yaw, camera.pitch);
         let pixels_per_point = window.pixel_density();
         if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
             renderer.set_text(
@@ -162,7 +162,7 @@ fn fly_until_closed(
         let (width, height) = window.size_in_pixels();
         if let Some(times) = renderer.draw(entities, &camera, width, height)? {
             let finished = Instant::now();
-            frame_times.add(finished, finished - started - times.waited, times.graphics);
+            debug_text.add_frame(finished, finished - started - times.waited, times.graphics);
         }
     }
 }

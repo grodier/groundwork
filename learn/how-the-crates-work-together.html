@@ -63,7 +63,7 @@ summary{cursor:pointer;font-weight:700;min-height:44px;padding:10px 0}footer{fon
     added_shape_count,
     &amp;scene.viewpoints[0],</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L195-L200">main.rs, lines 195 to 200</a></li>
 <li><h3 tabindex="-1">app takes over</h3><p><code>groundwork</code> hands over the entities, the shapes’ movements and a camera at your viewpoint. <code>app</code> opens the window and starts <code>render</code>. The call doesn’t return until you quit.</p><pre tabindex="0">app::run(&amp;mut scene.entities, &amp;added_shapes, camera)</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/groundwork/src/main.rs#L184">main.rs, line 184</a>. How the two share one window has <a href="how-app-and-render-share-a-window.html">its own page</a>.</li>
-<li><h3 tabindex="-1">Each frame, app gets things ready</h3><p>It reads the keys and mouse and moves the camera. It asks <code>tools</code> to move the added shapes and to lay out the frame times as text. <code>app</code> passes that text on to <code>render</code> without looking inside.</p><pre tabindex="0">added_shapes.move_to(started - opened, entities);
+<li><h3 tabindex="-1">Each frame, app gets things ready</h3><p>It reads the keys and mouse and moves the camera. It asks <code>tools</code> to move the added shapes and to lay out the debug box’s text: the frame times, and since <a href="https://github.com/grodier/groundwork/issues/71">#71</a> also FPS, your position and which way you face. <code>app</code> passes that text on to <code>render</code> without looking inside.</p><pre tabindex="0">added_shapes.move_to(started - opened, entities);
 let text = frame_times.text(started);
 let pixels_per_point = window.pixel_density();
 if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {</pre><a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/crates/app/src/lib.rs#L126-L161">app’s lib.rs, lines 126 to 161</a></li>
@@ -92,7 +92,7 @@ if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {</pre><a cla
 <div><h3>world</h3><p>What a scene is, and reading its file. It uses <code>serde</code> and <code>serde_json</code> to read JSON.</p></div>
 <div><h3>render</h3><p>Everything drawn, and timing the graphics chip. It uses <code>ash</code> to call Vulkan.</p></div>
 <div><h3>app</h3><p>The window, keys, mouse and main loop. It uses <code>sdl3</code>.</p></div>
-<div><h3>tools</h3><p>PNG files, the added shapes and the text for frame times. It uses <code>png</code> and <code>egui</code>. What <code>egui</code> lays out is one of the exceptions: <code>render</code> uses it too, to draw it.</p></div>
+<div><h3>tools</h3><p>PNG files, the added shapes and the debug box’s text. It uses <code>png</code> and <code>egui</code>. What <code>egui</code> lays out is one of the exceptions: <code>render</code> uses it too, to draw it.</p></div>
 <div><h3>groundwork</h3><p>The commands and their messages. It’s the program you run.</p></div>
 </div>
 <p style="margin-top:18px">A list says who may use which library, and a sixth crate, <code>crate-rules</code>, checks it on every PR. <a class="src" href="https://github.com/grodier/groundwork/blob/9212b576165cf2b24c029f13298ec6e884446989/Cargo.toml#L21-L33">Cargo.toml, lines 21 to 33</a></p></div></section>
