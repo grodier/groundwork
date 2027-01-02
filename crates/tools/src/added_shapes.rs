@@ -5,11 +5,10 @@ use world::{Appearance, Entity, Viewpoint};
 
 const SIDE_METRES: f64 = 1.0;
 const BOB_METRES: f64 = 0.5;
-/// No corner gets this far from the middle of its shape's path, as the farthest is
-/// √(0.5² + 0.5² + 1²) metres away.
-const REACH_METRES: f64 = 1.25;
+const ROOM_FOR_A_SHAPE_METRES: f64 = 1.25;
 const NEAREST_SHAPE_METRES: f64 = 10.0;
 const NARROWEST_PICTURE: f64 = 4.0 / 3.0;
+const PRIMES_THAT_KEEP_SHAPES_APART: [f64; 3] = [2.0, 3.0, 23.0];
 
 /// Boxes that bob and turn, added to a scene to make it harder to draw.
 pub struct AddedShapes {
@@ -33,11 +32,9 @@ impl AddedShapes {
         viewpoint: &Viewpoint,
         vertical_field_of_view_radians: f64,
     ) -> Self {
-        let cloud = Cloud::new(count, viewpoint, vertical_field_of_view_radians);
+        let room = RoomInView::new(count, viewpoint, vertical_field_of_view_radians);
         let motions = (1..=count)
             .map(|number| {
-                // Some sets of primes nearly line up again after a while. With 2, 3 and 5, thousands
-                // of 10,000 shapes would overlap.
                 let scattered = |prime: f64| (f64::from(number) * prime.sqrt()).fract();
                 let color_part = |prime| (80.0 + 175.0 * scattered(prime)) as u8;
                 entities.push(Entity {
@@ -51,7 +48,7 @@ impl AddedShapes {
                     rotation: DQuat::IDENTITY,
                 });
                 Motion {
-                    centre: cloud.point([2.0, 3.0, 23.0].map(scattered)),
+                    centre: room.point(PRIMES_THAT_KEEP_SHAPES_APART.map(scattered)),
                     starting_angle: scattered(5.0) * TAU,
                     radians_per_second: 0.5 + 1.5 * scattered(19.0),
                 }
@@ -75,10 +72,8 @@ impl AddedShapes {
     }
 }
 
-/// The part of the view where a shape's path can be centred: a pyramid with its tip near the
-/// viewpoint, minus what's below the ground.
-struct Cloud {
-    tip: DVec3,
+struct RoomInView {
+    pyramid_tip: DVec3,
     forward: DVec3,
     to_right_edge: DVec3,
     to_top_edge: DVec3,
@@ -87,7 +82,7 @@ struct Cloud {
     farthest: f64,
 }
 
-impl Cloud {
+impl RoomInView {
     fn new(count: u32, viewpoint: &Viewpoint, vertical_field_of_view_radians: f64) -> Self {
         let Viewpoint {
             position, look_at, ..
@@ -97,19 +92,19 @@ impl Cloud {
         let half_height = (vertical_field_of_view_radians / 2.0).tan();
         let to_top_edge = right.cross(forward) * half_height;
 
-        // Moving the pyramid in by this much leaves room for a shape on every side.
-        let tip = position + forward * REACH_METRES / (vertical_field_of_view_radians / 2.0).sin();
-        let lowest_height = position.y.min(look_at.y) + REACH_METRES;
+        let pyramid_tip = position
+            + forward * ROOM_FOR_A_SHAPE_METRES / (vertical_field_of_view_radians / 2.0).sin();
+        let lowest_height = position.y.min(look_at.y) + ROOM_FOR_A_SHAPE_METRES;
         let mut nearest = NEAREST_SHAPE_METRES;
         let mut farthest = NEAREST_SHAPE_METRES + 7.0 * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;
-        let view_ends_at_ground = (lowest_height - tip.y) / climb_along_top_edge;
+        let view_ends_at_ground = (lowest_height - pyramid_tip.y) / climb_along_top_edge;
         if climb_along_top_edge < 0.0 && view_ends_at_ground > 0.0 {
             farthest = farthest.min(view_ends_at_ground);
             nearest = nearest.min(farthest / 2.0);
         }
         Self {
-            tip,
+            pyramid_tip,
             forward,
             to_right_edge: right * half_height * NARROWEST_PICTURE,
             to_top_edge,
@@ -122,7 +117,7 @@ impl Cloud {
     fn point(&self, [across, up, along]: [f64; 3]) -> DVec3 {
         let between = |from: f64, to: f64, part: f64| from + (to - from) * part;
         let distance = between(self.nearest.powi(3), self.farthest.powi(3), along).cbrt();
-        let middle = self.tip + self.forward * distance;
+        let middle = self.pyramid_tip + self.forward * distance;
         let ground_in_view = (self.lowest_height - middle.y) / (self.to_top_edge.y * distance);
         let has_room_above_ground = ground_in_view < 1.0;
         let bottom = if has_room_above_ground {
