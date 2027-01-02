@@ -91,7 +91,7 @@ pub unsafe fn new(</pre><p class="src"><a class="src" href="https://github.com/g
 <p>Official sources: Vulkan’s <a href="https://vulkan.lunarg.com/doc/view/1.4.341.1/linux/antora/spec/latest/chapters/VK_KHR_surface/wsi.html">chapter on windows</a>, read in LunarG’s copy, and SDL 3.4.22’s <a href="https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_vulkan.h">notes on Vulkan</a>.</p>
 <p><a href="index.html">All pages</a></p></div></footer>
 
-<script type="application/json" id="learn">{"question": "How do the app and render crates share one window?", "written": "2026-12-31", "kind": "engine", "commits": {"9212b576165cf2b24c029f13298ec6e884446989": ["crates/app/src/lib.rs", "crates/render/src/window.rs", "crates/render/src/gpu.rs", "Cargo.toml", "CLAUDE.md", "GLOSSARY.md", "crates/groundwork/src/main.rs", "crates/crate-rules/src/main.rs"]}}</script>
+<script type="application/json" id="learn">{"question": "How do the app and render crates share one window?", "written": "2026-12-31", "kind": "engine", "group": "Drawing", "place": 30, "why_here": "How Vulkan's steps reach our window", "commits": {"9212b576165cf2b24c029f13298ec6e884446989": ["crates/app/src/lib.rs", "crates/render/src/window.rs", "crates/render/src/gpu.rs", "Cargo.toml", "CLAUDE.md", "GLOSSARY.md", "crates/groundwork/src/main.rs", "crates/crate-rules/src/main.rs"]}}</script>
 <script>{
 const byId=id=>document.getElementById(id),steps=[...document.querySelectorAll('.steps>li')],parts=[...document.querySelectorAll('[data-step]')];
 let current=1;

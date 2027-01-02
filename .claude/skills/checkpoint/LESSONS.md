@@ -33,7 +33,7 @@ Make each page by reading and following [the learn skill](../learn/SKILL.md), wi
 - Make all the pages on one branch, `claude/checkpoint-<number>-lessons`. Push after each page, and open one PR after the last.
 - If another open PR changes `learn/`, don't stop. After you merge `main` into the branch, run `contents.py` again.
 - After the newcomer step, have a fresh subagent check every page against the code and sources it links to. Fix what it finds, then merge the PR like a `tier:auto` slice.
-- Publish once it's merged. Instead of replying, add the link from `learn/README.md` to each line under `## Lessons`. If publishing failed, link to the PR and tell the user at the end.
+- Publish once it's merged. Instead of replying, add the link from `learn/README.md` to each line under `## Lessons`, and put the lines in the order of the contents page. If publishing failed, link to the PR and tell the user at the end.
 
 ## 3. One Rust change to write
 
