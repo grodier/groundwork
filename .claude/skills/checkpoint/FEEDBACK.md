@@ -7,7 +7,9 @@ Put `## Ready to try` at the top of the checkpoint issue, in place of any earlie
 - the first time, everything under `## Things to try`, copied in full
 - after that, only what a fix has changed since they last said it works, with its exact command and a few words on what's different, and anything they haven't answered yet
 
-Reply with the same list and any question still open. Say they can answer here or type `/checkpoint <issue>` in a new session.
+End it by recommending that they type `/checkpoint <issue>` in a new session and answer there, because the old one is long and may lose details.
+
+Reply with the same list, any question still open and the same recommendation.
 
 If nothing is left to try and no question is open, keep the last list, and ask them to close the issue and type `/checkpoint <issue>` once more. Never close it yourself.
 
