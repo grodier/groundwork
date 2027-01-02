@@ -16,15 +16,15 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
-use tools::{AddedShapes, DebugText, TextPanel};
+use tools::{DebugText, StressTestShapes, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
 
 pub fn run(
     entities: &mut [Entity],
-    added_shapes: &AddedShapes,
-    start: Camera,
+    stress_test_shapes: &StressTestShapes,
+    starting_camera: Camera,
 ) -> Result<(), Box<dyn Error>> {
     hint::set(hint::names::MOUSE_FOCUS_CLICKTHROUGH, "1");
     let sdl = sdl3::init()?;
@@ -53,14 +53,14 @@ pub fn run(
         "Opened a window of {width}x{height} pixels with {}",
         renderer.driver()
     );
-    let result = fly_until_closed(
+    let result = run_main_loop(
         &sdl,
         &window,
         &mut events,
         &mut renderer,
         entities,
-        added_shapes,
-        start,
+        stress_test_shapes,
+        starting_camera,
     );
     renderer.close(result)
 }
@@ -74,17 +74,17 @@ pub fn main_display_size() -> Option<(u32, u32)> {
     Some((pixels(mode.w), pixels(mode.h)))
 }
 
-pub fn debug_box_text<'a>(debug_text: &'a mut DebugText, now: Instant, camera: &Camera) -> &'a str {
+pub fn debug_text_for<'a>(debug_text: &'a mut DebugText, now: Instant, camera: &Camera) -> &'a str {
     debug_text.text(now, camera.position, camera.yaw, camera.pitch)
 }
 
-fn fly_until_closed(
+fn run_main_loop(
     sdl: &Sdl,
     window: &Window,
     events: &mut EventPump,
     renderer: &mut WindowRenderer,
     entities: &mut [Entity],
-    added_shapes: &AddedShapes,
+    stress_test_shapes: &StressTestShapes,
     mut camera: Camera,
 ) -> Result<(), Box<dyn Error>> {
     let mut awaits_first_focus = true;
@@ -144,8 +144,8 @@ fn fly_until_closed(
             thread::sleep(Duration::from_millis(100));
             continue;
         }
-        added_shapes.move_to(started - opened, entities);
-        let text = debug_box_text(&mut debug_text, started, &camera);
+        stress_test_shapes.move_to(started - opened, entities);
+        let text = debug_text_for(&mut debug_text, started, &camera);
         let pixels_per_point = window.pixel_density();
         if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
             renderer.set_text(

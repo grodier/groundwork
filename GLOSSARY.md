@@ -15,3 +15,4 @@ What our words mean. Use them in issues, code and commands.
 | Picture | An image of a scene drawn without opening a window | screenshot | `Picture` in `render` |
 | Engine | All the parts that show, change and run a world, whichever game it is | game, app | the crates in `crates/` |
 | App | The part of the engine that stays running: it holds the window and runs the main loop until you quit | engine, window | the `app` crate |
+| Main loop | What the app repeats until you quit, once for each frame | game loop | `run_main_loop` in `app` |

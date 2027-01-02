@@ -12,7 +12,7 @@ use std::{
 use glam::DVec3;
 
 use render::Camera;
-use tools::AddedShapes;
+use tools::StressTestShapes;
 use world::{Appearance, Entity, Scene, Viewpoint};
 
 const HELP: &str = "\
@@ -174,31 +174,31 @@ fn parse_shape_count(count: &str) -> Result<u32, String> {
 
 fn open(scene_file: &str, options: OpenOptions) -> Result<(), Box<dyn Error>> {
     let mut scene = world::read_scene(Path::new(scene_file))?;
-    let (camera, added_shapes) = set_up_view(
+    let (camera, stress_test_shapes) = set_up_view(
         &mut scene,
         options.viewpoint_name,
         options.added_shape_count,
     )?;
     warn_about_models(&scene.entities);
     warn_about_debug_build();
-    app::run(&mut scene.entities, &added_shapes, camera)
+    app::run(&mut scene.entities, &stress_test_shapes, camera)
 }
 
 fn set_up_view(
     scene: &mut Scene,
     viewpoint_name: Option<&str>,
     added_shape_count: u32,
-) -> Result<(Camera, AddedShapes), Box<dyn Error>> {
+) -> Result<(Camera, StressTestShapes), Box<dyn Error>> {
     let advice = "Add one to the file";
     let viewpoint = find_viewpoint(&scene.viewpoints, viewpoint_name, advice)?;
     let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at)?;
-    let added_shapes = AddedShapes::add_to(
+    let stress_test_shapes = StressTestShapes::add_to(
         &mut scene.entities,
         added_shape_count,
         &scene.viewpoints[0],
         render::VERTICAL_FIELD_OF_VIEW_RADIANS.into(),
     );
-    Ok((camera, added_shapes))
+    Ok((camera, stress_test_shapes))
 }
 
 struct PictureOptions<'a> {
@@ -300,7 +300,7 @@ fn bench(scene_file: &str, options: BenchOptions) -> Result<(), Box<dyn Error>> 
     let start = Instant::now();
     let mut scene = world::read_scene(Path::new(scene_file))?;
     let load_time = start.elapsed();
-    let (camera, added_shapes) = set_up_view(
+    let (camera, stress_test_shapes) = set_up_view(
         &mut scene,
         options.viewpoint_name,
         options.added_shape_count,
@@ -311,8 +311,13 @@ fn bench(scene_file: &str, options: BenchOptions) -> Result<(), Box<dyn Error>> 
         .size
         .or_else(app::main_display_size)
         .unwrap_or((1280, 720));
-    let (driver, frames) =
-        bench::draw_frames(&mut scene.entities, &added_shapes, &camera, width, height)?;
+    let (driver, frames) = bench::time_frames(
+        &mut scene.entities,
+        &stress_test_shapes,
+        &camera,
+        width,
+        height,
+    )?;
     println!(
         "Drew {} frames of {width}x{height} with {driver}",
         frames.len()
@@ -373,7 +378,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn added_shapes_stay_at_the_first_viewpoint_wherever_you_start() {
+    fn stress_test_shapes_stay_at_the_first_viewpoint_wherever_you_start() {
         let start_from = |viewpoint_name| {
             let mut scene = world::read_scene(Path::new("tests/boxes.json")).unwrap();
             let (camera, _) = set_up_view(&mut scene, viewpoint_name, 10).unwrap();

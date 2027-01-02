@@ -1,11 +1,11 @@
-mod added_shapes;
 mod debug_text;
+mod stress_test_shapes;
 mod text_panel;
 
 use std::{error::Error, fs, path::Path, time::Duration};
 
-pub use added_shapes::AddedShapes;
 pub use debug_text::DebugText;
+pub use stress_test_shapes::StressTestShapes;
 pub use text_panel::{LaidOutText, TextPanel};
 
 /// Like "1.2 ms", or "n/a" for `None`.

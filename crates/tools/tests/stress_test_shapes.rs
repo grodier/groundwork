@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use glam::{DQuat, DVec3, dvec3};
-use tools::AddedShapes;
+use tools::StressTestShapes;
 use world::{Appearance, Entity, Viewpoint};
 
 fn ground() -> Entity {
@@ -28,7 +28,7 @@ fn front() -> Viewpoint {
 #[test]
 fn every_shape_is_a_separate_box_one_metre_wide_after_the_scenes_own() {
     let mut entities = vec![ground()];
-    AddedShapes::add_to(&mut entities, 100, &front(), 1.0);
+    StressTestShapes::add_to(&mut entities, 100, &front(), 1.0);
     assert_eq!(entities.len(), 101);
     assert_eq!(entities[0], ground());
     for (index, shape) in entities.iter().enumerate().skip(1) {
@@ -46,7 +46,7 @@ fn every_shape_is_a_separate_box_one_metre_wide_after_the_scenes_own() {
 #[test]
 fn every_shape_bobs_and_turns_by_itself() {
     let mut entities = vec![ground()];
-    let shapes = AddedShapes::add_to(&mut entities, 100, &front(), 1.0);
+    let shapes = StressTestShapes::add_to(&mut entities, 100, &front(), 1.0);
     let mut places_at = |milliseconds| {
         shapes.move_to(Duration::from_millis(milliseconds), &mut entities);
         assert_eq!(entities[0], ground());
