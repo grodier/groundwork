@@ -20,9 +20,9 @@ In the window:
 
 const ADD_NOTES: &str = "\
 Everything else in the scene stays as it is, though spacing typed by hand is
-lost. Prints the new entity as `groundwork list` shows it, starting with its ID.
-If anything is wrong, the file isn't touched. Commands run at the same time take
-turns, so every new entity lasts and gets its own ID.
+lost. Prints `Added`, then the new entity as `groundwork list` shows it, with its
+ID first. If anything is wrong, the file isn't touched. Commands run at the same
+time take turns, so every new entity lasts and gets its own ID.
 
 Lengths are in metres. X grows to the east, Y upwards and Z to the south. To
 place it next to something, read that entity's position and size in the scene
@@ -168,7 +168,7 @@ pub struct AddOptions {
         default_value = "1,1,1"
     )]
     pub size: DVec3,
-    /// Its color, in quotes. The default is light grey
+    /// Its color, in quotes, such as '#3f6fb5'
     #[arg(
         long,
         value_name = "#RRGGBB",

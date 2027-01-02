@@ -119,6 +119,19 @@ fn adding_leaves_everything_else_unchanged() {
 }
 
 #[test]
+fn an_added_entity_saves_no_rotation_unless_given_one() {
+    let scene_file = save("add_line", NO_ENTITIES);
+    let id = add_entity(&scene_file, &grey_cube(None)).unwrap().id;
+    let line = format!(
+        r##"{{ "id": "{id}", "name": "box", "shape": "box", "position": [1.5, 0, -2], "size": [1, 1, 1], "color": "#cccccc" }}"##
+    );
+    assert_eq!(
+        fs::read_to_string(&scene_file).unwrap(),
+        NO_ENTITIES.replace("[],", &format!("[\n    {line}\n  ],"))
+    );
+}
+
+#[test]
 fn removing_what_was_added_restores_the_file() {
     for json in [NO_ENTITIES, SCENE] {
         let scene_file = save("add_then_remove", json);
