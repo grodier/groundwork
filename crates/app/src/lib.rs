@@ -95,10 +95,7 @@ fn fly_until_closed(
     let mut debug_text = DebugText::default();
     let mut text_panel = TextPanel::default();
     loop {
-        // why: on the Mac, this blocks while you drag the window's edge, which isn't our work.
-        let mut next_event = events.poll_event();
-        let started = Instant::now();
-        while let Some(event) = next_event {
+        for event in events.poll_iter() {
             let had_mouse = has_mouse;
             match event {
                 Event::Quit { .. } => return Ok(()),
@@ -134,9 +131,9 @@ fn fly_until_closed(
                 // why: on the Mac, SDL's next motion can include moves made in other apps.
                 skips_next_motion = has_mouse;
             }
-            next_event = events.poll_event();
         }
 
+        let started = Instant::now();
         if has_mouse {
             let keys = held_keys(&events.keyboard_state());
             fly(&mut camera, &keys, started - last_frame);

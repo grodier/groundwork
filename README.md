@@ -32,7 +32,7 @@ The box at the window's top left changes four times a second:
 | Line | Says |
 |---|---|
 | FPS | How many frames were drawn in the last second. The screen limits it. |
-| Processor, Graphics | How long each worked on the latest frame it finished, and on the slowest in the last second. Waiting for each other or the screen doesn't count, nor does fetching mouse and key events from the system. |
+| Processor, Graphics | How long each worked on the latest frame it finished, and on the slowest in the last second. Waiting for each other or the screen doesn't count, nor does fetching and handling mouse and key events. |
 | Position | Where you are in metres, as x, y, z, like in the scene file |
 | Facing | The compass direction, then how far up or down you look. North is -Z, and east is +X. |
 
