@@ -92,10 +92,10 @@ impl SpaceInView {
         let to_top_edge = right.cross(forward) * half_height;
 
         let half_side = SIDE_METRES / 2.0;
-        let farthest_corner = dvec3(half_side, half_side + BOB_METRES, half_side).length();
+        let corner_reach = dvec3(half_side, half_side + BOB_METRES, half_side).length();
         let pyramid_tip =
-            position + forward * farthest_corner / (vertical_field_of_view_radians / 2.0).sin();
-        let lowest_height = position.y.min(look_at.y) + farthest_corner;
+            position + forward * corner_reach / (vertical_field_of_view_radians / 2.0).sin();
+        let lowest_height = position.y.min(look_at.y) + corner_reach;
         let mut nearest = NEAREST_SHAPE_METRES;
         let mut farthest = NEAREST_SHAPE_METRES + 7.0 * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;

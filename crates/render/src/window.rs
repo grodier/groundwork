@@ -364,7 +364,7 @@ impl WindowRenderer {
     }
 }
 
-/// why: the calls after these wait too, but timing them whole would count their work as waiting.
+/// why: before a call that waits and then works, wait here first, or its work counts as waiting.
 fn count_wait<T>(waited: &mut Duration, wait: impl FnOnce() -> T) -> T {
     let started = Instant::now();
     let result = wait();

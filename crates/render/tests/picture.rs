@@ -35,7 +35,7 @@ fn every_pixel_of_an_empty_scene_is_sky() {
     }
 }
 
-// why: light is 0.3 + 0.7 × the cosine to the sun, towards (3, 6, 2) / 7, then made sRGB.
+// why: light is 0.3 + 0.7 × the cosine to the sun (at least 0), towards (3, 6, 2) / 7, in sRGB.
 #[test]
 fn the_sun_lights_a_side_by_the_way_it_faces() {
     let cube = DVec3::splat(2.0);
