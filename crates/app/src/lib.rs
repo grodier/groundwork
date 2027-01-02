@@ -78,11 +78,7 @@ pub fn main_display_size() -> Option<(u32, u32)> {
     Some((pixels(mode.w), pixels(mode.h)))
 }
 
-pub fn text_from_camera<'a>(
-    debug_text: &'a mut DebugText,
-    now: Instant,
-    camera: &Camera,
-) -> &'a str {
+pub fn debug_box_text<'a>(debug_text: &'a mut DebugText, now: Instant, camera: &Camera) -> &'a str {
     debug_text.text(now, camera.position, camera.yaw, camera.pitch)
 }
 
@@ -158,7 +154,7 @@ fn fly_until_closed(
             continue;
         }
         added_shapes.move_to(started - opened, entities);
-        let text = text_from_camera(&mut debug_text, started, &camera);
+        let text = debug_box_text(&mut debug_text, started, &camera);
         let pixels_per_point = window.pixel_density();
         if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
             renderer.set_text(

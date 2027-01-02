@@ -260,16 +260,24 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
         corner
     };
     let (left, top) = wait_for_window(1280, 720);
-    const FROM_NOTHING_TO_A_SECOND_TIME: usize = 2;
-    desktop.wait_for_changes(FROM_NOTHING_TO_A_SECOND_TIME, |screen| {
+    const MORE_CHANGES_THAN_THE_FIRST_TIME: usize = 2;
+    desktop.wait_for_changes(MORE_CHANGES_THAN_THE_FIRST_TIME, |screen| {
         screen.letters_without_background((left, top), GRAPHICS_LINE)
     });
-    for (width, height) in [(640, 480), (1601, 901), (384, 216), (800, 600)] {
+    let resize = |width: u32, height: u32| {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
         ));
+    };
+    for (width, height) in [(640, 480), (1601, 901)] {
+        resize(width, height);
         wait_for_window(width, height);
     }
+    resize(100, 100);
+    let (smallest_width, smallest_height) = (384, 216);
+    wait_for_window(smallest_width, smallest_height);
+    resize(800, 600);
+    wait_for_window(800, 600);
     desktop.xdotool("search --name ^Groundwork$ windowminimize");
     desktop.wait_until("an empty desktop", |screen| !screen.pixels.contains(&SKY));
     desktop.xdotool("search --name ^Groundwork$ windowactivate");
