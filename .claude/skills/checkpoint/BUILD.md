@@ -2,6 +2,14 @@
 
 You coordinate, review and merge. Builders write the code, so your own context lasts until the checkpoint. Everything that matters is on GitHub, so any session can carry on.
 
+Keep this session small, here and in [LESSONS.md](LESSONS.md) and [REVIEW.md](REVIEW.md):
+
+- **Reports go to files.** Tell every subagent to write its full report to a file you name outside the repo, and to reply in under 100 words: the verdict, how many fixes, where the file is, and anything only you or the user can decide. Builders read the reviewers' files themselves.
+- **Don't reread diffs.** Look at the list of changed files, and at the lines a finding needs you to judge.
+- **Long output goes to a file.** Show only its summary or the lines that failed.
+- **Stay quiet.** Section 6 says what to tell the user. Where you can't avoid another reply, such as after a notification, make it one short line.
+- **Keep count.** In a file, count your messages to the user and the times this session is summarised.
+
 The user typing `/checkpoint` is their permission to push `claude/slice-<number>` branches, `claude/repair-<number of the PR that broke it>` for section 5, or `claude/checkpoint-<number>-fixes` and `claude/checkpoint-<number>-lessons` for section 6, open their PRs and merge them by the rules below.
 
 Only you edit the checkpoint issue, never a subagent. Read it again just before every save, and change only the section you mean to.
@@ -57,7 +65,7 @@ Merge one PR at a time, in this order. If a PR's code changes along the way, tel
    - the checkpoint is open and has no `merging-paused` label
    - the slice is `tier:auto`, or the user said to merge it
    - the description has no "Waiting for your answer:" line, and no comment of theirs is unanswered
-   - the diff matches the brief as it is now, since an answer on another slice may have changed it
+   - the brief hasn't changed since the review, or a fresh reviewer has found that the diff still matches it
    - every acceptance check has evidence or says "Try at #<checkpoint>"
 
    If the label is on or the checkpoint is closed, stop merging and leave the PR as it is. If the diff, the evidence or a reply falls short, put it right. If you can't, or anything else fails, the slice waits for the user, and only their answer changes its tier or removes its line.
@@ -85,4 +93,4 @@ Don't undo or repair anything until the user agrees. Then record what they agree
 
 When every slice's issue is closed, `main` passes its checks and the checkpoint has no `merging-paused` label, follow section 1 of [LESSONS.md](LESSONS.md), then [REVIEW.md](REVIEW.md), then the rest of LESSONS.md.
 
-After the order table, tell the user only about a slice that waits for them, a pause, a check that's stuck, and the end. When nothing more can be built or merged without them, and `main` passes its checks, reply with a table of the slices, their PRs and what each one left is waiting for. Add every difference from the brief and every issue the review filed, and link the lessons and the Rust change. Once the review and the lessons are finished, follow section 1 of [FEEDBACK.md](FEEDBACK.md).
+After the order table, tell the user only about a slice that waits for them, a pause, a check that's stuck, and the end. When nothing more can be built or merged without them, and `main` passes its checks, reply with a table of the slices, their PRs and what each one left is waiting for. Add every difference from the brief and every issue the review filed, and link the lessons and the Rust change. End with your two counts: messages to the user and summaries. Once the review and the lessons are finished, follow section 1 of [FEEDBACK.md](FEEDBACK.md).
