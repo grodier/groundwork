@@ -1,8 +1,12 @@
+mod edit;
 mod saved;
 
 use std::{error::Error, fs, path::Path};
 
 use glam::{DQuat, DVec3};
+
+pub use edit::{EditError, EntityChange, NewPosition, change_entity};
+pub use saved::parse_color;
 
 /// Lengths are in metres, and Y is up.
 #[derive(Debug, PartialEq)]
@@ -43,5 +47,6 @@ pub struct Viewpoint {
 pub fn read_scene(path: &Path) -> Result<Scene, Box<dyn Error>> {
     let json = fs::read_to_string(path)
         .map_err(|error| format!("Couldn't read {}: {error}", path.display()))?;
-    saved::parse(&json).map_err(|error| format!("{}: {error}", path.display()).into())
+    let (_, scene) = saved::parse(&json).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(scene)
 }
