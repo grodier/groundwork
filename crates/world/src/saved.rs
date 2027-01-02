@@ -1,7 +1,12 @@
-use std::{collections::HashSet, error::Error};
+use std::{
+    collections::HashSet,
+    error::Error,
+    io::{self, Write},
+};
 
 use glam::{DQuat, DVec3, EulerRot};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::ser::{Formatter, Serializer};
 
 use crate::{Appearance, Entity, Scene, Viewpoint};
 
@@ -32,55 +37,67 @@ impl TryFrom<u64> for KnownFormat {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SavedScene<'a> {
+pub struct SavedScene<'a> {
     #[serde(rename = "format")]
     _format: KnownFormat,
     #[serde(borrow)]
-    entities: Vec<SavedEntity<'a>>,
+    pub entities: Vec<SavedEntity<'a>>,
     viewpoints: Vec<SavedViewpoint>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct SavedEntity<'a> {
+pub struct SavedEntity<'a> {
     id: &'a str,
-    name: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     shape: Option<SavedShape>,
-    size: Option<[f64; 3]>,
-    color: Option<SavedColor>,
-    model: Option<String>,
-    position: [f64; 3],
-    #[serde(default)]
-    rotation: [f64; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub position: [f64; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<[f64; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f64; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<SavedColor>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum SavedShape {
     Box,
 }
 
-#[derive(Deserialize)]
-#[serde(try_from = "String")]
-struct SavedColor([u8; 3]);
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct SavedColor(pub [u8; 3]);
 
 impl TryFrom<String> for SavedColor {
     type Error = String;
 
     fn try_from(color: String) -> Result<Self, String> {
-        let rgb = color
-            .strip_prefix('#')
-            .filter(|digits| {
-                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
-            })
-            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
-            .ok_or_else(|| format!("`{color}` isn't a colour like `#5a8f4e`"))?;
-        let [_, red, green, blue] = rgb.to_be_bytes();
-        Ok(Self([red, green, blue]))
+        parse_srgb_color(&color).map(Self)
     }
 }
 
-#[derive(Deserialize)]
+impl From<SavedColor> for String {
+    fn from(SavedColor([red, green, blue]): SavedColor) -> Self {
+        format!("#{red:02x}{green:02x}{blue:02x}")
+    }
+}
+
+pub fn parse_srgb_color(color: &str) -> Result<[u8; 3], String> {
+    let rgb = color
+        .strip_prefix('#')
+        .filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        .ok_or_else(|| format!("`{color}` isn't a colour like `#5a8f4e`"))?;
+    let [_, red, green, blue] = rgb.to_be_bytes();
+    Ok([red, green, blue])
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SavedViewpoint {
     name: String,
@@ -88,49 +105,117 @@ struct SavedViewpoint {
     look_at: [f64; 3],
 }
 
-pub fn parse(json: &str) -> Result<Scene, Box<dyn Error>> {
+pub fn parse(json: &str) -> Result<(SavedScene<'_>, Scene), Box<dyn Error>> {
     serde_json::from_str::<FormatCheck>(json)?;
     let saved: SavedScene = serde_json::from_str(json)?;
+    let scene = saved.to_scene(json)?;
+    Ok((saved, scene))
+}
 
-    let mut ids = HashSet::new();
-    let mut entities = Vec::new();
-    for entity in saved.entities {
-        let id = entity.id;
-        let problem = if !is_id(id) {
-            Some("isn't 16 lowercase letters and digits".to_owned())
-        } else {
-            ids.replace(id)
-                .map(|first| format!("is already used at line {}", line_number_of(first, json)))
-        };
-        if let Some(problem) = problem {
-            return Err(format!(
-                "the ID `{id}` at line {} {problem}. Here's a fresh one: {}",
-                line_number_of(id, json),
-                fresh_id()?
-            )
-            .into());
+impl SavedScene<'_> {
+    fn to_scene(&self, json: &str) -> Result<Scene, Box<dyn Error>> {
+        let mut ids = HashSet::new();
+        let mut entities = Vec::new();
+        for entity in &self.entities {
+            let id = entity.id;
+            let problem = if !is_id(id) {
+                Some("isn't 16 lowercase letters and digits".to_owned())
+            } else {
+                ids.replace(id)
+                    .map(|first| format!("is already used at line {}", line_number_of(first, json)))
+            };
+            if let Some(problem) = problem {
+                return Err(format!(
+                    "the ID `{id}` at line {} {problem}. Here's a fresh one: {}",
+                    line_number_of(id, json),
+                    fresh_id()?
+                )
+                .into());
+            }
+            entities.push(Entity {
+                id: id.to_owned(),
+                name: entity.name.clone(),
+                appearance: appearance(entity, json)?,
+                position: DVec3::from(entity.position),
+                rotation: quaternion_from_degrees(entity.rotation.unwrap_or_default()),
+            });
         }
-        entities.push(Entity {
-            id: id.to_owned(),
-            appearance: appearance(&entity, json)?,
-            name: entity.name,
-            position: DVec3::from(entity.position),
-            rotation: quaternion_from_degrees(entity.rotation),
-        });
-    }
-    let viewpoints = saved
-        .viewpoints
-        .into_iter()
-        .map(|viewpoint| Viewpoint {
-            name: viewpoint.name,
-            position: DVec3::from(viewpoint.position),
-            look_at: DVec3::from(viewpoint.look_at),
+        let viewpoints = self
+            .viewpoints
+            .iter()
+            .map(|viewpoint| Viewpoint {
+                name: viewpoint.name.clone(),
+                position: DVec3::from(viewpoint.position),
+                look_at: DVec3::from(viewpoint.look_at),
+            })
+            .collect();
+        Ok(Scene {
+            entities,
+            viewpoints,
         })
-        .collect();
-    Ok(Scene {
-        entities,
-        viewpoints,
-    })
+    }
+
+    pub fn to_json(&self) -> Result<String, Box<dyn Error>> {
+        Ok(format!(
+            "{{
+  \"format\": {FORMAT_VERSION},
+  \"entities\": {},
+  \"viewpoints\": {}
+}}
+",
+            one_to_a_line(&self.entities)?,
+            one_to_a_line(&self.viewpoints)?
+        ))
+    }
+}
+
+fn one_to_a_line(items: &[impl Serialize]) -> Result<String, Box<dyn Error>> {
+    if items.is_empty() {
+        return Ok("[]".to_owned());
+    }
+    let mut lines = Vec::new();
+    for item in items {
+        let mut line = Vec::new();
+        item.serialize(&mut Serializer::with_formatter(&mut line, LineFormatter))?;
+        lines.push(String::from_utf8(line)?);
+    }
+    Ok(format!("[\n    {}\n  ]", lines.join(",\n    ")))
+}
+
+struct LineFormatter;
+
+impl Formatter for LineFormatter {
+    fn begin_object<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        writer.write_all(b"{ ")
+    }
+
+    fn end_object<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        writer.write_all(b" }")
+    }
+
+    fn begin_object_key<W: ?Sized + Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        writer.write_all(if first { b"" } else { b", " })
+    }
+
+    fn begin_object_value<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        writer.write_all(b": ")
+    }
+
+    fn begin_array_value<W: ?Sized + Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        writer.write_all(if first { b"" } else { b", " })
+    }
+
+    fn write_f64<W: ?Sized + Write>(&mut self, writer: &mut W, number: f64) -> io::Result<()> {
+        write!(writer, "{number}")
+    }
 }
 
 fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {

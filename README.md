@@ -15,6 +15,15 @@ cargo run --release -p groundwork -- bench crates/groundwork/tests/boxes.json
 
 `open` lets you fly around a saved scene in a window. `picture` draws the scene once, saves the picture and quits. `bench` draws it 300 times without a window, and prints how long the frames took. It draws at your main display's full size in pixels, at 1280x720 without a display, or at the size you give, such as `--size 1920x1080`. All three start at the scene's first viewpoint, or at the one you name with `--from`.
 
+`change` changes an entity in a scene file, by its name or ID. This lifts a crate 5 metres and makes it blue, in a copy so the tests keep their scene:
+
+```sh
+cp crates/groundwork/tests/boxes.json boxes.json
+cargo run --release -p groundwork -- change boxes.json crate --by 0,5,0 --color '#3f6fb5'
+```
+
+`list` shows every entity's name and ID. `change --help` has the other options.
+
 To make drawing harder, give `open` or `bench` `--add-shapes 10000`. It adds that many boxes a metre wide, each bobbing and turning by itself. All of them are in view from the scene's first viewpoint, whichever one you start at, if the picture is 4:3 or wider.
 
 | Control | Does |
