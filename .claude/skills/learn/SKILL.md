@@ -55,9 +55,14 @@ The page is one file. It loads nothing but the font.
 
 ## 4. Check it
 
+- Open every link and check it says what the page says.
+- Then have a fresh subagent read the page as a newcomer. Don't repeat this after your edits. Give it only a copy of the page, outside the repo, and tell it:
+
+  > Read only <file>. You write Go and JavaScript every day, and know no Rust or graphics programming. You've never seen this project. List up to 15 things you still don't understand, the ones that matter most first. Above all, ask "why does this exist?" about every part the page names. Quote the words behind each question, and don't answer them.
+
+  Answer each question in the page, link to the page that answers it, or drop it if the page's own question doesn't need it, and give the reason in the PR. Check each new fact as you did the others.
 - Run `python3 .claude/skills/learn/contents.py learn`. It rebuilds the contents page, or names a page with missing details.
 - Look at the page in a browser, 390 pixels wide, in light and in dark. Go through every step, play every animation, move every control and open the answer. Load it once with scripts off too. Nothing may stick out past the edge except code that scrolls in its own box.
-- Open every link and check it says what the page says.
 
 ## 5. Publish it
 
