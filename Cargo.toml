@@ -11,7 +11,6 @@ publish = false
 egui = { version = "0.36.0", default-features = false }
 glam = { version = "0.34.4", features = ["debug-glam-assert"] }
 
-# `forbid` can't be switched back off inside a crate; `deny` can.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
