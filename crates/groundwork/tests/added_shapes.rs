@@ -70,7 +70,7 @@ fn every_shape_stays_in_view_and_above_ground_from_any_viewpoint_with_room() {
 
 #[test]
 fn no_two_of_10_000_shapes_overlap_as_they_move() {
-    const ACROSS_CORNERS_METRES: f64 = SQRT_2;
+    const SHAPE_DIAGONAL_METRES: f64 = SQRT_2;
     let (mut entities, shapes) = add_shapes(10_000, dvec3(3.0, 4.0, 11.0), DVec3::Y);
     for seconds in 0..10 {
         shapes.move_to(Duration::from_secs(seconds), &mut entities);
@@ -79,11 +79,11 @@ fn no_two_of_10_000_shapes_overlap_as_they_move() {
         for (index, a) in positions.iter().enumerate() {
             for b in positions[index + 1..]
                 .iter()
-                .take_while(|b| b.x - a.x < ACROSS_CORNERS_METRES)
+                .take_while(|b| b.x - a.x < SHAPE_DIAGONAL_METRES)
             {
                 let apart = b - a;
                 assert!(
-                    apart.xz().length() >= ACROSS_CORNERS_METRES || apart.y.abs() >= 1.0,
+                    apart.xz().length() >= SHAPE_DIAGONAL_METRES || apart.y.abs() >= 1.0,
                     "{a} and {b} overlap after {seconds} seconds"
                 );
             }

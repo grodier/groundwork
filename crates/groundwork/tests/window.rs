@@ -306,14 +306,13 @@ fn the_mouse_and_keys_fly_you_around() {
     let start: Vec<_> = start
         .view_without_debug_box((left, top), 1280, 720)
         .collect();
-    // why: the window can lose mouse movements while it opens.
-    desktop.wait_until("the view turn", |screen| {
+    desktop.wait_until("the new window start taking mouse movements", |screen| {
         turn(0, -10);
         !screen
             .view_without_debug_box((left, top), 1280, 720)
             .eq(start.iter().copied())
     });
-    turn(0, 200);
+    turn(0, 180);
     desktop.wait_for_picture(&straight_down, 1280, 720);
 
     let shown_place = || {
@@ -340,7 +339,7 @@ fn the_mouse_and_keys_fly_you_around() {
         "turning left the facing as it was"
     );
 
-    turn(-90, -300);
+    turn(-90, -180);
     turn(0, 120);
     let camera = look_from_here(dvec3(0.0, -1.0, -f64::sqrt(3.0)));
     desktop.wait_for_picture(&camera, 1280, 720);
