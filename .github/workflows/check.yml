@@ -26,5 +26,5 @@ jobs:
         with:
           persist-credentials: false
       - run: ./setup.sh
-      # why: GitHub's Macs lack the Metal 4 that KosmicKrisp needs, so nothing here draws.
-      - run: cargo test --workspace --exclude render --locked -- --skip needs_vulkan
+      - name: Test without drawing, as GitHub's Macs lack the Metal 4 that KosmicKrisp needs
+        run: cargo test --workspace --exclude render --locked -- --skip needs_vulkan
