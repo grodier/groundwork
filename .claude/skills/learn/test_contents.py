@@ -22,6 +22,9 @@ class ContentsPage(unittest.TestCase):
             "question": "How does it work?",
             "written": "2026-12-27",
             "kind": "engine",
+            "group": "Drawing",
+            "place": 10,
+            "why_here": "start here",
             "commits": {COMMIT: ["src/lib.rs"]},
             **changes,
         }
@@ -48,14 +51,33 @@ class ContentsPage(unittest.TestCase):
         self.add_page("sky.html", question="How is the sky drawn?", kind="slice")
         engine, history = self.contents().split("<h2>History</h2>")
         self.assertIn('<a href="frame.html">How is a &lt;frame&gt; drawn?</a>', engine)
-        self.assertIn("Written 27 December 2026", engine)
+        self.assertIn("<h3>Drawing</h3>", engine)
+        self.assertIn("start here. Written 27 December 2026", engine)
         self.assertIn('<a href="sky.html">How is the sky drawn?</a>', history)
 
-    def test_newest_page_comes_first(self):
-        self.add_page("a.html", written="2026-12-25")
-        self.add_page("b.html", written="2027-01-02")
+    def assert_listed_in_order(self, *names):
         contents = self.contents()
-        self.assertLess(contents.index("b.html"), contents.index("a.html"))
+        self.assertEqual(sorted(names, key=contents.index), list(names))
+
+    def test_newest_slice_page_comes_first(self):
+        self.add_page("a.html", kind="slice", written="2026-12-25", place=None)
+        self.add_page("b.html", kind="slice", written="2027-01-02", place=None)
+        self.assert_listed_in_order("b.html", "a.html")
+
+    def test_engine_pages_are_in_reading_order(self):
+        self.add_page("a.html", group="Rust", place=30, written="2027-01-02")
+        self.add_page("b.html", group="Drawing", place=20)
+        self.add_page("c.html", group="The whole engine", place=5)
+        self.add_page("d.html", group="Drawing", place=10)
+        self.assert_listed_in_order(
+            "The whole engine", "c.html", "Drawing", "d.html", "b.html", "Rust", "a.html"
+        )
+
+    def test_group_stays_together_where_its_first_page_belongs(self):
+        self.add_page("a.html", group="Drawing", place=10)
+        self.add_page("b.html", group="Rust", place=20)
+        self.add_page("c.html", group="Drawing", place=30)
+        self.assert_listed_in_order("a.html", "c.html", "b.html")
 
     def test_missing_details_fail_with_the_page_name(self):
         self.add_page("good.html")
@@ -65,6 +87,10 @@ class ContentsPage(unittest.TestCase):
             {"written": "yesterday"},
             {"written": 2026},
             {"kind": "other"},
+            {"group": ""},
+            {"place": None},
+            {"place": "first"},
+            {"why_here": ""},
             {"commits": {}},
             {"commits": [COMMIT]},
             {"commits": {"0123456": ["src/lib.rs"]}},

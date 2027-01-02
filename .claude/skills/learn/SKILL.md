@@ -49,7 +49,9 @@ Pick the form that shows what is hardest to see from words alone. Use a second o
 
 Without steps, delete the step list, the Back and Next controls, the `data-step` attributes and the template's last script. An animation or slider brings its own script. Hide its controls until that script runs, as the steps do.
 
-The JSON block with the ID `learn` repeats the footer for scripts to read. Use full 40-character commit IDs and list the files under the commit they were read at.
+An engine page also has its place in the reading order on the contents page, lowest first. Look at the places of the other pages, and put it after every page the reader needs first: halfway between its neighbours, or 10 after the last. Pages in a `group` are listed together, where the lowest one goes, so reuse a group only if every page in it still comes after what it needs. `why_here` says in a few words why the page comes there, without relying on the one above it. A slice page has none of the three, because history is listed newest first.
+
+The JSON block with the ID `learn` holds `group`, `place` and `why_here`, and repeats the footer for scripts to read. Use full 40-character commit IDs and list the files under the commit they were read at.
 
 The page is one file. It loads nothing but the font.
 
