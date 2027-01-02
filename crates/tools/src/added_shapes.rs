@@ -1,11 +1,10 @@
 use std::{f64::consts::TAU, time::Duration};
 
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec3, dvec3};
 use world::{Appearance, Entity, Viewpoint};
 
 const SIDE_METRES: f64 = 1.0;
 const BOB_METRES: f64 = 0.5;
-const ROOM_FOR_A_SHAPE_METRES: f64 = 1.25;
 const NEAREST_SHAPE_METRES: f64 = 10.0;
 const NARROWEST_PICTURE: f64 = 4.0 / 3.0;
 const PRIMES_THAT_KEEP_SHAPES_APART: [f64; 3] = [2.0, 3.0, 23.0];
@@ -32,7 +31,7 @@ impl AddedShapes {
         viewpoint: &Viewpoint,
         vertical_field_of_view_radians: f64,
     ) -> Self {
-        let room = RoomInView::new(count, viewpoint, vertical_field_of_view_radians);
+        let space = SpaceInView::new(count, viewpoint, vertical_field_of_view_radians);
         let motions = (1..=count)
             .map(|number| {
                 let scattered = |prime: f64| (f64::from(number) * prime.sqrt()).fract();
@@ -48,7 +47,7 @@ impl AddedShapes {
                     rotation: DQuat::IDENTITY,
                 });
                 Motion {
-                    centre: room.point(PRIMES_THAT_KEEP_SHAPES_APART.map(scattered)),
+                    centre: space.point(PRIMES_THAT_KEEP_SHAPES_APART.map(scattered)),
                     starting_angle: scattered(5.0) * TAU,
                     radians_per_second: 0.5 + 1.5 * scattered(19.0),
                 }
@@ -72,7 +71,7 @@ impl AddedShapes {
     }
 }
 
-struct RoomInView {
+struct SpaceInView {
     pyramid_tip: DVec3,
     forward: DVec3,
     to_right_edge: DVec3,
@@ -82,7 +81,7 @@ struct RoomInView {
     farthest: f64,
 }
 
-impl RoomInView {
+impl SpaceInView {
     fn new(count: u32, viewpoint: &Viewpoint, vertical_field_of_view_radians: f64) -> Self {
         let Viewpoint {
             position, look_at, ..
@@ -92,9 +91,11 @@ impl RoomInView {
         let half_height = (vertical_field_of_view_radians / 2.0).tan();
         let to_top_edge = right.cross(forward) * half_height;
 
-        let pyramid_tip = position
-            + forward * ROOM_FOR_A_SHAPE_METRES / (vertical_field_of_view_radians / 2.0).sin();
-        let lowest_height = position.y.min(look_at.y) + ROOM_FOR_A_SHAPE_METRES;
+        let half_side = SIDE_METRES / 2.0;
+        let farthest_corner = dvec3(half_side, half_side + BOB_METRES, half_side).length();
+        let pyramid_tip =
+            position + forward * farthest_corner / (vertical_field_of_view_radians / 2.0).sin();
+        let lowest_height = position.y.min(look_at.y) + farthest_corner;
         let mut nearest = NEAREST_SHAPE_METRES;
         let mut farthest = NEAREST_SHAPE_METRES + 7.0 * f64::from(count).cbrt();
         let climb_along_top_edge = forward.y + to_top_edge.y;
