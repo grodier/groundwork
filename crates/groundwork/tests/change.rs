@@ -1,5 +1,6 @@
 use std::{
     fs::{self, File},
+    io,
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
@@ -79,6 +80,40 @@ fn makes_every_change_it_is_given_and_prints_the_entity() {
             srgb_color: [0, 0, 255],
         }
     );
+}
+
+fn change_printing_to(folder: &Path, stdout: impl Into<Stdio>) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_groundwork"))
+        .args(["change", "scene.json", "red crate", "--by", "0,5,0"])
+        .current_dir(folder)
+        .stdout(stdout)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_change_succeeds_when_its_reader_closes_early() {
+    let folder = save_in_new_folder("closed_early");
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    let output = change_printing_to(&folder, writer);
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let scene = read_scene(&folder.join("scene.json")).unwrap();
+    assert_eq!(scene.entities[0].position.y, 5.0);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_change_it_cannot_print_says_it_was_saved() {
+    let folder = save_in_new_folder("cannot_print");
+    let full_disk = File::create("/dev/full").unwrap();
+    let output = change_printing_to(&folder, full_disk);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("saved"), "{text}");
+    let scene = read_scene(&folder.join("scene.json")).unwrap();
+    assert_eq!(scene.entities[0].position.y, 5.0);
 }
 
 #[test]

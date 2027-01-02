@@ -47,11 +47,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
 
 fn list(scene_file: &Path) -> Result<(), Box<dyn Error>> {
     let entities = world::read_scene(scene_file)?.entities;
-    match io::stdout().write_all(table(&entities).as_bytes()) {
-        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
-            Err(format!("Couldn't print the list: {error}").into())
-        }
-        _ => Ok(()),
+    print_unless_closed(&table(&entities))
+        .map_err(|error| format!("Couldn't print the list: {error}").into())
+}
+
+fn print_unless_closed(text: &str) -> io::Result<()> {
+    match io::stdout().write_all(text.as_bytes()) {
+        Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(()),
+        printed => printed,
     }
 }
 
@@ -100,8 +103,9 @@ fn change(
     };
     let entity = world::change_entity(scene_file, id_or_name, &change)
         .map_err(|error| explain(error, scene_file, id_or_name))?;
-    print!("Changed {}", table(&[entity]));
-    Ok(())
+    print_unless_closed(&format!("Changed {}", table(&[entity]))).map_err(|error| {
+        format!("The change was saved, so don't repeat it. Couldn't print it: {error}").into()
+    })
 }
 
 fn explain(error: EditError, scene_file: &Path, id_or_name: &str) -> String {
