@@ -102,7 +102,12 @@ pub struct PictureArguments {
     )]
     pub look_at: Option<DVec3>,
     /// Size to draw in pixels
-    #[arg(long, value_name = "WIDTHxHEIGHT", value_parser = parse_pixel_size, default_value = "1280x720")]
+    #[arg(
+        long,
+        value_name = "WIDTHxHEIGHT",
+        value_parser = parse_pixel_size,
+        default_value = "1280x720"
+    )]
     pub size: (u32, u32),
 }
 

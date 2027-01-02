@@ -95,6 +95,24 @@ fn a_mistake_in_what_you_type_exits_with_2() {
             "--look-at",
             "0,1,0",
         ],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--from",
+            "hill",
+            "--position",
+            "0,2,10",
+        ],
+        &[
+            "picture",
+            "a.json",
+            "a.png",
+            "--from",
+            "hill",
+            "--look-at",
+            "0,2,10",
+        ],
     ] {
         let output = groundwork(arguments);
         assert_eq!(output.status.code(), Some(2), "{arguments:?}");
