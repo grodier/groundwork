@@ -2,7 +2,7 @@ mod flying;
 
 use std::{
     error::Error,
-    iter, thread,
+    thread,
     time::{Duration, Instant},
 };
 
@@ -26,8 +26,6 @@ pub fn run(
     added_shapes: &AddedShapes,
     start: Camera,
 ) -> Result<(), Box<dyn Error>> {
-    // Otherwise the click that brings the window to the front only does that, and flying again
-    // takes a second one.
     hint::set(hint::names::MOUSE_FOCUS_CLICKTHROUGH, "1");
     let sdl = sdl3::init()?;
     let video = sdl.video()?;
@@ -69,12 +67,10 @@ pub fn run(
 
 /// The width and height of the main display in pixels. `None` without a display.
 pub fn main_display_size() -> Option<(u32, u32)> {
-    // Otherwise the Mac shows an icon in the Dock and may take the keyboard from the terminal.
     hint::set("SDL_MAC_BACKGROUND_APP", "1");
     let video = sdl3::init().ok()?.video().ok()?;
     let mode = video.get_primary_display().ok()?.get_mode().ok()?;
-    // SDL gives a Mac's width and height in points, and a Retina display has 2 pixels to a point.
-    let pixels = |length: i32| (length as f32 * mode.pixel_density).round() as u32;
+    let pixels = |points: i32| (points as f32 * mode.pixel_density).round() as u32;
     Some((pixels(mode.w), pixels(mode.h)))
 }
 
@@ -99,12 +95,7 @@ fn fly_until_closed(
     let mut debug_text = DebugText::default();
     let mut text_panel = TextPanel::default();
     loop {
-        // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
-        // the frame starts after it. With no first event, polling again could block again.
-        let first_event = events.poll_event();
-        let started = Instant::now();
-        let new_events = first_event.map(|first| iter::once(first).chain(events.poll_iter()));
-        for event in new_events.into_iter().flatten() {
+        for event in events.poll_iter() {
             let had_mouse = has_mouse;
             match event {
                 Event::Quit { .. } => return Ok(()),
@@ -137,12 +128,12 @@ fn fly_until_closed(
             }
             if has_mouse != had_mouse {
                 sdl.mouse().set_relative_mouse_mode(window, has_mouse);
-                // On the Mac, SDL's first motion after this can include how far the mouse moved in
-                // other apps.
+                // why: on the Mac, SDL's next motion can include moves made in other apps.
                 skips_next_motion = has_mouse;
             }
         }
 
+        let started = Instant::now();
         if has_mouse {
             let keys = held_keys(&events.keyboard_state());
             fly(&mut camera, &keys, started - last_frame);

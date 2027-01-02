@@ -12,7 +12,6 @@ pub struct GraphicsTimer {
 }
 
 impl GraphicsTimer {
-    /// `None` if the graphics chip has no clock we can read.
     pub fn new(gpu: &Rc<Gpu>) -> Result<Option<Self>> {
         let valid_bits = gpu.timestamp_valid_bits();
         if valid_bits == 0 {
@@ -34,8 +33,6 @@ impl GraphicsTimer {
         }))
     }
 
-    /// Holds back the commands recorded after this until the frame before has finished and any image
-    /// this one waits for is free, so that neither counts.
     pub fn start(&self, commands: vk::CommandBuffer) {
         unsafe {
             self.gpu
@@ -50,8 +47,7 @@ impl GraphicsTimer {
     }
 
     fn write_timestamp(&self, commands: vk::CommandBuffer, query: u32) {
-        // Vulkan says a timestamp waits for its stage, but KosmicKrisp writes it from separate work
-        // that only a barrier holds back until the work before it is done.
+        // why: a Vulkan timestamp should wait for earlier work, but KosmicKrisp's needs a barrier.
         let after_earlier_work = [vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
             .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
@@ -70,8 +66,6 @@ impl GraphicsTimer {
         }
     }
 
-    /// The graphics chip must have run the commands and finished them. `None` if it recorded no
-    /// usable time, or one above `longest_possible`, which means its clock was wrong.
     pub fn read(&self, longest_possible: Duration) -> Result<Option<Duration>> {
         let mut ticks = [0; 2];
         let read = unsafe {
@@ -110,11 +104,9 @@ fn time_between(
     valid_bits: u32,
     nanoseconds_per_tick: f32,
 ) -> Option<Duration> {
-    let unused_bits = u64::BITS - valid_bits;
-    let ticks = end.wrapping_sub(start) << unused_bits >> unused_bits;
-    // A clock starts again from 0 when it runs out of bits, so going back a little looks like going
-    // almost all the way round.
-    let went_back = ticks > u64::MAX >> unused_bits >> 1;
+    let clock_length = 1_i128 << valid_bits;
+    let ticks = (i128::from(end) - i128::from(start)).rem_euclid(clock_length);
+    let went_back = ticks >= clock_length / 2;
     if start == 0 || end == 0 || went_back {
         return None;
     }

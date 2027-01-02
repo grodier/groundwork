@@ -217,11 +217,9 @@ impl WindowRenderer {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error.into()),
             };
+            const STALE_AFTER: Duration = Duration::from_secs(1);
             graphics = match (&slot.timer, slot.before_submit) {
-                // After a long gap, such as a minimised window, the slot holds a time from before it.
-                (Some(timer), Some(before_submit))
-                    if before_submit.elapsed() < Duration::from_secs(1) =>
-                {
+                (Some(timer), Some(before_submit)) if before_submit.elapsed() < STALE_AFTER => {
                     timer.read(before_submit.elapsed())?
                 }
                 _ => None,
@@ -366,7 +364,7 @@ impl WindowRenderer {
     }
 }
 
-/// Wait here before calling anything that waits by itself. Otherwise its work counts as waiting.
+/// why: before a call that waits and then works, wait here first, or its work counts as waiting.
 fn count_wait<T>(waited: &mut Duration, wait: impl FnOnce() -> T) -> T {
     let started = Instant::now();
     let result = wait();

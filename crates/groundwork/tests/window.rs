@@ -289,7 +289,6 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     );
 }
 
-/// The mouse turns you 0.1 degrees a step, so 900 steps are a quarter turn.
 #[test]
 fn the_mouse_and_keys_fly_you_around() {
     let desktop = Desktop::start("flying");
@@ -298,19 +297,22 @@ fn the_mouse_and_keys_fly_you_around() {
     let straight_down = Camera::looking_at(position, DVec3::ZERO).unwrap();
     let (left, top) = desktop.wait_for_picture(&straight_down, 1280, 720);
 
-    // Early movements can be lost while the window opens, so look up until it shows, then back down
-    // to where looking stops.
+    const MOUSE_STEPS_PER_DEGREE: i32 = 10;
+    let turn = |degrees_right: i32, degrees_down: i32| {
+        let [x, y] = [degrees_right, degrees_down].map(|degrees| degrees * MOUSE_STEPS_PER_DEGREE);
+        desktop.xdotool(&format!("mousemove_relative -- {x} {y}"));
+    };
     let start = desktop.screen();
     let start: Vec<_> = start
         .view_without_debug_box((left, top), 1280, 720)
         .collect();
-    desktop.wait_until("the view turn", |screen| {
-        desktop.xdotool("mousemove_relative -- 0 -100");
+    desktop.wait_until("the new window start taking mouse movements", |screen| {
+        turn(0, -10);
         !screen
             .view_without_debug_box((left, top), 1280, 720)
             .eq(start.iter().copied())
     });
-    desktop.xdotool("mousemove_relative 0 2000");
+    turn(0, 180);
     desktop.wait_for_picture(&straight_down, 1280, 720);
 
     let shown_place = || {
@@ -323,8 +325,8 @@ fn the_mouse_and_keys_fly_you_around() {
     let [position_text_at_start, facing_text_at_start] = shown_place();
 
     let look_from_here = |direction| Camera::looking_at(position, position + direction).unwrap();
-    desktop.xdotool("mousemove_relative 900 0");
-    desktop.xdotool("mousemove_relative -- 0 -300");
+    turn(90, 0);
+    turn(0, -30);
     let camera = look_from_here(dvec3(1.0, -f64::sqrt(3.0), 0.0));
     desktop.wait_for_picture(&camera, 1280, 720);
     let [position_text_after_turning, facing_text_after_turning] = shown_place();
@@ -337,18 +339,15 @@ fn the_mouse_and_keys_fly_you_around() {
         "turning left the facing as it was"
     );
 
-    desktop.xdotool("mousemove_relative -- -900 -3000");
-    desktop.xdotool("mousemove_relative 0 1200");
+    turn(-90, -180);
+    turn(0, 120);
     let camera = look_from_here(dvec3(0.0, -1.0, -f64::sqrt(3.0)));
     desktop.wait_for_picture(&camera, 1280, 720);
     let [position_text_before_flying, facing_text_before_flying] = shown_place();
 
-    // The ground reaches 15 metres each way. Flying forward or back leaves the middle of the view on
-    // the same spot. Climbing or backing away puts sky in both bottom corners, and flying sideways
-    // puts it in one.
     let middle = (left + 640, top + 360);
     let bottom = (left + 640, top + 719);
-    let corners = [(left, top + 719), (left + 1279, top + 719)];
+    let bottom_corners = [(left, top + 719), (left + 1279, top + 719)];
     let press_until = |key: &str, wanted: &str, is_met: &dyn Fn(&Screen) -> bool| {
         desktop.xdotool(&format!("keydown {key}"));
         desktop.wait_until(wanted, is_met);
@@ -357,7 +356,7 @@ fn the_mouse_and_keys_fly_you_around() {
     let sees = |ahead_is_sky, corners_are_sky: [bool; 2]| {
         move |screen: &Screen| {
             screen.is_sky(middle) == ahead_is_sky
-                && corners.map(|corner| screen.is_sky(corner)) == corners_are_sky
+                && bottom_corners.map(|corner| screen.is_sky(corner)) == corners_are_sky
         }
     };
     press_until("q", "ground ahead", &sees(false, [false, false]));

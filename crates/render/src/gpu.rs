@@ -466,6 +466,7 @@ impl Drop for Image {
     }
 }
 
+/// why: nothing stops you reading or writing this while the graphics chip still uses it.
 pub struct Buffer {
     gpu: Rc<Gpu>,
     pub handle: vk::Buffer,
@@ -475,13 +476,11 @@ pub struct Buffer {
 }
 
 impl Buffer {
-    /// The graphics chip must have finished with the buffer.
     pub fn write<T>(&mut self, items: &[T]) {
         assert!(size_of_val(items) <= self.byte_count);
         unsafe { ptr::copy_nonoverlapping(items.as_ptr(), self.mapped.cast(), items.len()) };
     }
 
-    /// The graphics chip must have finished with the buffer.
     pub fn read(&self) -> Vec<u8> {
         unsafe { slice::from_raw_parts(self.mapped.cast(), self.byte_count) }.to_vec()
     }

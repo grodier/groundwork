@@ -7,7 +7,6 @@ if [ "$(uname)" = Darwin ]; then
     lib/libvulkan.dylib \
     share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json \
     share/vulkan/icd.d/libkosmickrisp_icd.json; do
-    # The Mac check on GitHub runs without Vulkan; check.yml says why.
     if [ -z "${GITHUB_ACTIONS:-}" ] && [ ! -e "/usr/local/$file" ]; then
       echo "Not found: /usr/local/$file"
       echo "Install the Vulkan SDK from https://vulkan.lunarg.com/sdk/home#mac"
@@ -26,7 +25,7 @@ if [ "$(uname)" = Darwin ]; then
   slang_system=macos-aarch64
   slang_checksum=e32ec16326f23a1fe707d8006c185497f74e85075645ecf87c628d7d7b1f362f
 else
-  # Ubuntu drops old versions, but the stored test pictures need this exact driver.
+  # why: Ubuntu drops old versions, but the stored test pictures need this exact driver.
   echo "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg]" \
     "https://snapshot.ubuntu.com/ubuntu/20261229T000000Z noble-updates main" |
     sudo tee /etc/apt/sources.list.d/groundwork-graphics-driver.list >/dev/null

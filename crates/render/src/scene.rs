@@ -228,10 +228,9 @@ impl SceneRenderer {
         )
     }
 
-    /// Reuses the memory of a frame the graphics chip has finished with.
     pub fn prepare(
         &self,
-        finished: Option<PreparedFrame>,
+        finished_frame: Option<PreparedFrame>,
         entities: &[Entity],
         camera: &Camera,
         extent: vk::Extent2D,
@@ -254,7 +253,7 @@ impl SceneRenderer {
                 Appearance::Model { .. } => None,
             })
             .collect();
-        let buffer = match finished {
+        let buffer = match finished_frame {
             Some(mut frame) if size_of_val(&boxes[..]) <= frame.boxes.byte_count => {
                 frame.boxes.write(&boxes);
                 frame.boxes
@@ -271,8 +270,6 @@ impl SceneRenderer {
         })
     }
 
-    /// Leaves the colour image in `ATTACHMENT_OPTIMAL`. Frames can share `depth`, as each waits for
-    /// the one before it.
     pub fn draw(
         &self,
         commands: vk::CommandBuffer,
