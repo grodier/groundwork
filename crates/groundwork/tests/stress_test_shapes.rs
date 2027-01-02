@@ -2,17 +2,17 @@ use std::{f64::consts::SQRT_2, time::Duration};
 
 use glam::{DQuat, DVec3, Vec3Swizzles, dvec3};
 use render::{Camera, VERTICAL_FIELD_OF_VIEW_RADIANS, draw_picture};
-use tools::AddedShapes;
+use tools::StressTestShapes;
 use world::{Entity, Viewpoint};
 
-fn add_shapes(count: u32, position: DVec3, look_at: DVec3) -> (Vec<Entity>, AddedShapes) {
+fn add_shapes(count: u32, position: DVec3, look_at: DVec3) -> (Vec<Entity>, StressTestShapes) {
     let viewpoint = Viewpoint {
         name: "front".into(),
         position,
         look_at,
     };
     let mut entities = vec![];
-    let shapes = AddedShapes::add_to(
+    let shapes = StressTestShapes::add_to(
         &mut entities,
         count,
         &viewpoint,

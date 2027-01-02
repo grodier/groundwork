@@ -10,7 +10,7 @@ const NARROWEST_PICTURE: f64 = 4.0 / 3.0;
 const PRIMES_THAT_KEEP_SHAPES_APART: [f64; 3] = [2.0, 3.0, 23.0];
 
 /// Boxes that bob and turn, added to a scene to make it harder to draw.
-pub struct AddedShapes {
+pub struct StressTestShapes {
     motions: Vec<Motion>,
 }
 
@@ -20,7 +20,7 @@ struct Motion {
     radians_per_second: f64,
 }
 
-impl AddedShapes {
+impl StressTestShapes {
     /// Puts the shapes at the end of `entities`. The same arguments always give the same shapes. All
     /// stay in view from the viewpoint if the picture is 4:3 or wider. No scene says where its
     /// ground is, so they stay above the viewpoint or what it looks at, whichever is lower, unless

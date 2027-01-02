@@ -4,7 +4,7 @@ use std::{
 };
 
 use render::{Camera, PictureDrawTimes, PictureRenderer};
-use tools::{AddedShapes, format_time};
+use tools::{StressTestShapes, format_time};
 use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
@@ -17,9 +17,9 @@ pub struct TimedFrame {
     submit_to_finished: Duration,
 }
 
-pub fn draw_frames(
+pub fn time_frames(
     entities: &mut [Entity],
-    added_shapes: &AddedShapes,
+    stress_test_shapes: &StressTestShapes,
     camera: &Camera,
     width: u32,
     height: u32,
@@ -28,7 +28,7 @@ pub fn draw_frames(
     let driver = renderer.driver().to_owned();
     let time_frame = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
-        added_shapes.move_to(FIXED_TIME_STEP * frame_number, entities);
+        stress_test_shapes.move_to(FIXED_TIME_STEP * frame_number, entities);
         let PictureDrawTimes {
             waited,
             graphics,
@@ -131,17 +131,17 @@ Whole frame          1.8 ms   1.8 ms
         use super::*;
 
         #[test]
-        fn the_added_shapes_move() {
+        fn the_stress_test_shapes_move() {
             let viewpoint = Viewpoint {
                 name: "front".into(),
                 position: DVec3::Z,
                 look_at: DVec3::ZERO,
             };
             let mut entities = vec![];
-            let shapes = AddedShapes::add_to(&mut entities, 1, &viewpoint, 1.0);
+            let shapes = StressTestShapes::add_to(&mut entities, 1, &viewpoint, 1.0);
             let start = entities[0].position;
             let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at).unwrap();
-            draw_frames(&mut entities, &shapes, &camera, 8, 8).unwrap();
+            time_frames(&mut entities, &shapes, &camera, 8, 8).unwrap();
             assert_ne!(entities[0].position, start);
         }
     }
