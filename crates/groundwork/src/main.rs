@@ -29,10 +29,14 @@ fn main() -> ExitCode {
 fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     match arguments.command {
         None => Ok(Arguments::command().print_help()?),
-        Some(Command::List { scene }) => list(&scene),
-        Some(Command::Open { scene, view }) => open(&scene, &view),
+        Some(Command::List { scene_file }) => list(&scene_file),
+        Some(Command::Open { scene_file, view }) => open(&scene_file, &view),
         Some(Command::Picture(arguments)) => picture(&arguments),
-        Some(Command::Bench { scene, view, size }) => bench(&scene, &view, size),
+        Some(Command::Bench {
+            scene_file,
+            view,
+            size,
+        }) => bench(&scene_file, &view, size),
     }
 }
 
@@ -83,11 +87,11 @@ fn set_up_view(
     view: &ViewOptions,
 ) -> Result<(Camera, StressTestShapes), Box<dyn Error>> {
     let advice = "Add one to the file";
-    let viewpoint = find_viewpoint(&scene.viewpoints, view.from.as_deref(), advice)?;
+    let viewpoint = find_viewpoint(&scene.viewpoints, view.viewpoint_name.as_deref(), advice)?;
     let camera = Camera::looking_at(viewpoint.position, viewpoint.look_at)?;
     let stress_test_shapes = StressTestShapes::add_to(
         &mut scene.entities,
-        view.add_shapes,
+        view.added_shape_count,
         &scene.viewpoints[0],
         render::VERTICAL_FIELD_OF_VIEW_RADIANS.into(),
     );
@@ -95,12 +99,16 @@ fn set_up_view(
 }
 
 fn picture(arguments: &PictureArguments) -> Result<(), Box<dyn Error>> {
-    let scene = world::read_scene(&arguments.scene)?;
+    let scene = world::read_scene(&arguments.scene_file)?;
     let (position, look_at) = match arguments.position.zip(arguments.look_at) {
         Some(given) => given,
         None => {
             let advice = "Give --position and --look-at instead";
-            let viewpoint = find_viewpoint(&scene.viewpoints, arguments.from.as_deref(), advice)?;
+            let viewpoint = find_viewpoint(
+                &scene.viewpoints,
+                arguments.viewpoint_name.as_deref(),
+                advice,
+            )?;
             (viewpoint.position, viewpoint.look_at)
         }
     };
@@ -193,11 +201,11 @@ mod tests {
 
     #[test]
     fn stress_test_shapes_stay_at_the_first_viewpoint_wherever_you_start() {
-        let start_from = |from: Option<&str>| {
+        let start_from = |viewpoint_name: Option<&str>| {
             let mut scene = world::read_scene(Path::new("tests/boxes.json")).unwrap();
             let view = ViewOptions {
-                from: from.map(str::to_owned),
-                add_shapes: 10,
+                viewpoint_name: viewpoint_name.map(str::to_owned),
+                added_shape_count: 10,
             };
             let (camera, _) = set_up_view(&mut scene, &view).unwrap();
             (camera.position, scene.entities)
