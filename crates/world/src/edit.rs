@@ -3,7 +3,7 @@ use std::{
     ffi::OsString,
     fmt::Display,
     fs::{self, File},
-    io::{self, ErrorKind, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,6 @@ use crate::{
     saved::{self, SavedColor, SavedEntity, SavedScene},
 };
 
-/// What to change about an entity. `None` leaves a value as it is.
 #[derive(Debug, Default, PartialEq)]
 pub struct EntityChange {
     pub position: Option<NewPosition>,
@@ -31,7 +30,7 @@ pub enum NewPosition {
     MovedBy(DVec3),
 }
 
-/// Why an edit wasn't made. The scene file is as it was.
+/// The scene file is as it was.
 #[derive(Debug)]
 pub enum EditError {
     NoSuchEntity,
@@ -51,18 +50,15 @@ pub fn change_entity(
     change: &EntityChange,
 ) -> Result<Entity, EditError> {
     let file = LockedFile::open(scene_file)?;
-    let json = file.read()?;
-    let (mut saved, scene) =
-        saved::parse(&json).map_err(|error| format!("{}: {error}", scene_file.display()))?;
-    let index = find_entity(scene.entities, id_or_name)?;
-    change.apply_to(&mut saved.entities[index])?;
-    let mut entities = file.replace(&saved)?.entities;
-    Ok(entities.swap_remove(index))
-}
-
-impl From<String> for EditError {
-    fn from(problem: String) -> Self {
-        Self::File(problem)
+    loop {
+        let json = file.read()?;
+        let (mut saved, scene) = saved::parse(&json)
+            .map_err(|error| EditError::File(format!("{}: {error}", scene_file.display())))?;
+        let index = find_entity(scene.entities, id_or_name)?;
+        change.apply_to(&mut saved.entities[index])?;
+        if let Some(mut changed) = file.replace_unless_edited(&json, &saved)? {
+            return Ok(changed.entities.swap_remove(index));
+        }
     }
 }
 
@@ -132,7 +128,7 @@ struct LockedFile<'a> {
 }
 
 impl<'a> LockedFile<'a> {
-    fn open(given_path: &'a Path) -> Result<Self, String> {
+    fn open(given_path: &'a Path) -> Result<Self, EditError> {
         let real_path = given_path
             .canonicalize()
             .map_err(|error| could_not("read", given_path, error))?;
@@ -144,7 +140,6 @@ impl<'a> LockedFile<'a> {
         let lock_folder = || {
             let folder = File::open(real_path.parent().unwrap_or(&real_path))?;
             folder.lock()?;
-            remove_what_a_killed_command_left(&next_version_path)?;
             Ok(folder)
         };
         let locked_folder =
@@ -157,20 +152,28 @@ impl<'a> LockedFile<'a> {
         })
     }
 
-    fn read(&self) -> Result<String, String> {
+    fn read(&self) -> Result<String, EditError> {
         fs::read_to_string(&self.real_path)
             .map_err(|error| could_not("read", self.given_path, error))
     }
 
-    fn replace(&self, saved: &SavedScene) -> Result<Scene, String> {
-        let replaced = self.try_to_replace(saved);
-        if replaced.is_err() {
+    fn replace_unless_edited(
+        &self,
+        json_before: &str,
+        saved: &SavedScene,
+    ) -> Result<Option<Scene>, EditError> {
+        let replaced = self.try_to_replace(json_before, saved);
+        if !matches!(replaced, Ok(Some(_))) {
             let _ = fs::remove_file(&self.next_version_path);
         }
         replaced.map_err(|error| could_not("save", self.given_path, error))
     }
 
-    fn try_to_replace(&self, saved: &SavedScene) -> Result<Scene, Box<dyn Error>> {
+    fn try_to_replace(
+        &self,
+        json_before: &str,
+        saved: &SavedScene,
+    ) -> Result<Option<Scene>, Box<dyn Error>> {
         let permissions = fs::metadata(&self.real_path)?.permissions();
         if permissions.readonly() {
             return Err("it's read-only".into());
@@ -179,21 +182,18 @@ impl<'a> LockedFile<'a> {
         let (_, scene) = saved::parse(&json)
             .map_err(|error| format!("the result couldn't be read back: {error}"))?;
 
-        let mut next_file = File::create_new(&self.next_version_path)?;
-        next_file.set_permissions(permissions)?;
-        next_file.write_all(json.as_bytes())?;
+        let mut next_version = File::create(&self.next_version_path)?;
+        next_version.set_permissions(permissions)?;
+        next_version.write_all(json.as_bytes())?;
+        next_version.sync_all()?;
+        if fs::read(&self.real_path)? != json_before.as_bytes() {
+            return Ok(None);
+        }
         fs::rename(&self.next_version_path, &self.real_path)?;
-        Ok(scene)
+        Ok(Some(scene))
     }
 }
 
-fn could_not(verb: &str, scene_file: &Path, error: impl Display) -> String {
-    format!("Couldn't {verb} {}: {error}", scene_file.display())
-}
-
-fn remove_what_a_killed_command_left(next_version_path: &Path) -> io::Result<()> {
-    match fs::remove_file(next_version_path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+fn could_not(verb: &str, scene_file: &Path, error: impl Display) -> EditError {
+    EditError::File(format!("Couldn't {verb} {}: {error}", scene_file.display()))
 }

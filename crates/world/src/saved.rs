@@ -77,7 +77,7 @@ impl TryFrom<String> for SavedColor {
     type Error = String;
 
     fn try_from(color: String) -> Result<Self, String> {
-        parse_color(&color).map(Self)
+        parse_srgb_color(&color).map(Self)
     }
 }
 
@@ -87,8 +87,7 @@ impl From<SavedColor> for String {
     }
 }
 
-/// Reads an sRGB colour written the way a scene file writes it.
-pub fn parse_color(color: &str) -> Result<[u8; 3], String> {
+pub fn parse_srgb_color(color: &str) -> Result<[u8; 3], String> {
     let rgb = color
         .strip_prefix('#')
         .filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))

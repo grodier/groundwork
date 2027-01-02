@@ -15,9 +15,13 @@ In the window:
             mouse is free";
 
 const CHANGE_NOTES: &str = "\
+Give one option or more, but not both --position and --by. The scene file shows
+an entity's current size, rotation and color, and is fine to read.
+
 Everything else in the scene stays as it is, though spacing typed by hand is
-lost. Prints the entity as it is now. If anything is wrong, the file isn't
-touched. Commands run at the same time take turns, so every change lasts.
+lost. Prints the entity as `groundwork list` shows it. If anything is wrong, the
+file isn't touched. Commands run at the same time take turns, so every change
+lasts.
 
 Lengths are in metres. X grows to the east, Y upwards and Z to the south.
 
@@ -99,9 +103,10 @@ pub struct ChangeOptions {
         allow_hyphen_values = true
     )]
     pub offset: Option<DVec3>,
-    /// Which way it faces, in degrees, replacing its rotation. Unrotated, its front faces south.
-    /// TURN moves the front to the east, then TILT moves it down, then ROLL leans the top to the
-    /// west. TILT and ROLL go by the entity's own sides, which TURN has already moved
+    /// Which way it faces, in degrees, such as 0,90,0 for east. Replaces the rotation it has.
+    /// Unrotated, its front faces south. TURN moves the front to the east, then TILT moves it
+    /// down, then ROLL leans the top to the west. TILT and ROLL go by the entity's own sides, which
+    /// TURN has already moved
     #[arg(
         long,
         value_name = "TILT,TURN,ROLL",
@@ -119,7 +124,7 @@ pub struct ChangeOptions {
     )]
     pub size: Option<DVec3>,
     /// A shape's new color, in quotes, such as '#5a8f4e'. A model has no color to change
-    #[arg(long, value_name = "#RRGGBB", value_parser = world::parse_color)]
+    #[arg(long, value_name = "#RRGGBB", value_parser = world::parse_srgb_color)]
     pub color: Option<[u8; 3]>,
     /// Its new name. Other entities may share it. The ID never changes
     #[arg(long)]

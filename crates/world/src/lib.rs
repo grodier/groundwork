@@ -6,7 +6,7 @@ use std::{error::Error, fs, path::Path};
 use glam::{DQuat, DVec3};
 
 pub use edit::{EditError, EntityChange, NewPosition, change_entity};
-pub use saved::parse_color;
+pub use saved::parse_srgb_color;
 
 /// Lengths are in metres, and Y is up.
 #[derive(Debug, PartialEq)]
