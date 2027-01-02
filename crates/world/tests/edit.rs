@@ -6,7 +6,8 @@ use std::{
 
 use glam::{DQuat, DVec3};
 use world::{
-    Appearance, EditError, Entity, EntityChange, NewPosition, Scene, change_entity, read_scene,
+    Appearance, EditError, Entity, EntityChange, NewEntity, NewPosition, Scene, Shape, add_entity,
+    change_entity, read_scene, remove_entity,
 };
 
 const SCENE: &str = r##"{
@@ -64,6 +65,136 @@ fn assert_nothing_left_behind(scene_file: &Path) {
         .map(|file| file.unwrap().path())
         .collect();
     assert_eq!(files, [scene_file]);
+}
+
+fn grey_cube(name: Option<&str>) -> NewEntity {
+    NewEntity {
+        name: name.map(str::to_owned),
+        shape: Shape::Box,
+        position: DVec3::new(1.5, 0.0, -2.0),
+        rotation_degrees: None,
+        size: DVec3::ONE,
+        srgb_color: [0xcc, 0xcc, 0xcc],
+    }
+}
+
+const NO_ENTITIES: &str = r#"{
+  "format": 1,
+  "entities": [],
+  "viewpoints": [
+    { "name": "start", "position": [3, 4, 11], "look_at": [0, 1, 0] }
+  ]
+}
+"#;
+
+#[test]
+fn adding_leaves_everything_else_unchanged() {
+    for json in [NO_ENTITIES, SCENE] {
+        for rotation_degrees in [None, Some(DVec3::new(0.0, 180.0, 0.0))] {
+            let scene_file = save("add", json);
+            let mut expected = read_scene(&scene_file).unwrap();
+            let new = NewEntity {
+                rotation_degrees,
+                ..grey_cube(Some("new"))
+            };
+
+            let added = add_entity(&scene_file, &new).unwrap();
+
+            assert_eq!(added.name, "new");
+            assert_eq!(added.position, DVec3::new(1.5, 0.0, -2.0));
+            let turn = rotation_degrees.map_or(0.0, |degrees| degrees.y.to_radians());
+            assert_eq!(added.rotation, DQuat::from_rotation_y(turn));
+            assert_eq!(
+                added.appearance,
+                Appearance::Box {
+                    size: DVec3::ONE,
+                    srgb_color: [0xcc, 0xcc, 0xcc],
+                }
+            );
+            expected.entities.push(added);
+            assert_eq!(read_scene(&scene_file).unwrap(), expected);
+            assert_nothing_left_behind(&scene_file);
+        }
+    }
+}
+
+#[test]
+fn removing_what_was_added_restores_the_file() {
+    for json in [NO_ENTITIES, SCENE] {
+        let scene_file = save("add_then_remove", json);
+        let added = add_entity(&scene_file, &grey_cube(None)).unwrap();
+        assert_eq!(remove_entity(&scene_file, &added.id).unwrap(), added);
+        assert_untouched(&scene_file, json);
+    }
+}
+
+#[test]
+fn an_unnamed_entity_gets_the_first_free_name() {
+    let scene_file = save("free_name", NO_ENTITIES);
+    for (given, expected) in [
+        (None, "box"),
+        (None, "box 2"),
+        (Some("box 4"), "box 4"),
+        (None, "box 3"),
+        (None, "box 5"),
+        (Some("box"), "box"),
+    ] {
+        let added = add_entity(&scene_file, &grey_cube(given)).unwrap();
+        assert_eq!(added.name, expected);
+    }
+}
+
+#[test]
+fn an_entity_that_would_break_the_scene_is_not_added() {
+    let scene_file = save("cannot_add", SCENE);
+    let flat = NewEntity {
+        size: DVec3::new(1.0, 0.0, 1.0),
+        ..grey_cube(None)
+    };
+    let error = add_entity(&scene_file, &flat).unwrap_err();
+    assert!(matches!(error, EditError::File(_)), "{error:?}");
+    assert_untouched(&scene_file, SCENE);
+}
+
+#[test]
+fn removing_any_entity_leaves_the_rest_unchanged() {
+    let scene_file = save("remove", SCENE);
+    let all = read_scene(&scene_file).unwrap().entities;
+    for (index, entity) in all.iter().enumerate() {
+        fs::write(&scene_file, SCENE).unwrap();
+        let mut expected = read_scene(&scene_file).unwrap();
+        expected.entities.remove(index);
+
+        assert_eq!(remove_entity(&scene_file, &entity.id).unwrap(), *entity);
+
+        assert_eq!(read_scene(&scene_file).unwrap(), expected);
+        assert_nothing_left_behind(&scene_file);
+    }
+}
+
+#[test]
+fn removing_the_only_entity_leaves_a_scene_that_can_be_added_to() {
+    let scene_file = save("remove_only", SCENE);
+    for entity in read_scene(&scene_file).unwrap().entities {
+        remove_entity(&scene_file, &entity.id).unwrap();
+    }
+    let emptied = read_scene(&scene_file).unwrap();
+    assert_eq!(emptied.entities, []);
+    assert_eq!(emptied.viewpoints.len(), 2);
+    add_entity(&scene_file, &grey_cube(None)).unwrap();
+}
+
+#[test]
+fn a_shared_or_missing_name_removes_nothing() {
+    let scene_file = save("cannot_remove", SCENE);
+    let shared = remove_entity(&scene_file, "twin").unwrap_err();
+    assert!(matches!(shared, EditError::SharedName(_)), "{shared:?}");
+    let missing = remove_entity(&scene_file, "crate").unwrap_err();
+    assert!(
+        matches!(missing, EditError::NoSuchEntity { .. }),
+        "{missing:?}"
+    );
+    assert_untouched(&scene_file, SCENE);
 }
 
 #[test]
@@ -258,7 +389,7 @@ fn a_shared_name_gives_each_match_and_writes_nothing() {
 fn a_missing_entity_writes_nothing() {
     let scene_file = save("missing", SCENE);
     let error = change_entity(&scene_file, "crate", &move_to(0.0, 0.0, 0.0)).unwrap_err();
-    assert!(matches!(error, EditError::NoSuchEntity), "{error:?}");
+    assert!(matches!(error, EditError::NoSuchEntity { .. }), "{error:?}");
     assert_untouched(&scene_file, SCENE);
 }
 

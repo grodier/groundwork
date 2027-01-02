@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{
+    Args, Parser, Subcommand,
+    builder::{PossibleValuesParser, TypedValueParser},
+};
 use glam::DVec3;
+use world::Shape;
 
 const WINDOW_CONTROLS: &str = "\
 In the window:
@@ -14,9 +18,40 @@ In the window:
   Cmd+Q     Quit, on a Mac. The close button quits on any computer, once the
             mouse is free";
 
+const ADD_NOTES: &str = "\
+Everything else in the scene stays as it is, though spacing typed by hand is
+lost. Prints the new entity as `groundwork list` shows it, starting with its ID.
+If anything is wrong, the file isn't touched. Commands run at the same time take
+turns, so every new entity lasts and gets its own ID.
+
+Lengths are in metres. X grows to the east, Y upwards and Z to the south. To
+place it next to something, read that entity's position and size in the scene
+file.
+
+For example:
+  groundwork add town.json box --position 3,0,-2
+  groundwork add town.json box --position -4,0,1 --size 3,1,1 --color '#3f6fb5' \\
+    --name 'blue box'";
+
+const REMOVE_NOTES: &str = "\
+Everything else in the scene stays as it is, though spacing typed by hand is
+lost. Prints the removed entity as `groundwork list` showed it. If anything is
+wrong, the file isn't touched. Commands run at the same time take turns.
+
+For example:
+  groundwork remove town.json 'blue box'
+  groundwork remove town.json k3v9x2m7q4t8w1zc";
+
+const ROTATION_HELP: &str = "\
+Which way it faces, in degrees, such as 0,90,0 for east. Unrotated, its front \
+faces south. TURN moves the front to the east, then TILT moves it down, then \
+ROLL leans the top to the west. TILT and ROLL go by the entity's own sides, \
+which TURN has already moved";
+
 const CHANGE_NOTES: &str = "\
-Give one option or more, but not both --position and --by. The scene file shows
-an entity's current size, rotation and color, and is fine to read.
+Give one option or more, but not both --position and --by. Each except --by
+replaces the value the entity has. The scene file shows its current size,
+rotation and color, and is fine to read.
 
 Everything else in the scene stays as it is, though spacing typed by hand is
 lost. Prints the entity as `groundwork list` shows it. If anything is wrong, the
@@ -45,6 +80,18 @@ pub enum Command {
         #[arg(value_name = "SCENE")]
         scene_file: PathBuf,
     },
+    /// Add an entity to a scene, and save the file
+    #[command(after_help = ADD_NOTES)]
+    Add {
+        /// Scene file to add to
+        #[arg(value_name = "SCENE")]
+        scene_file: PathBuf,
+        /// What the entity looks like
+        #[arg(value_parser = shape_parser())]
+        shape: Shape,
+        #[command(flatten)]
+        options: AddOptions,
+    },
     /// Change one entity in a scene, and save the file
     #[command(after_help = CHANGE_NOTES)]
     Change {
@@ -57,6 +104,17 @@ pub enum Command {
         id_or_name: String,
         #[command(flatten)]
         options: ChangeOptions,
+    },
+    /// Remove one entity from a scene, and save the file
+    #[command(after_help = REMOVE_NOTES)]
+    Remove {
+        /// Scene file to remove it from
+        #[arg(value_name = "SCENE")]
+        scene_file: PathBuf,
+        /// The entity's ID or name. If entities share the name, use the ID. `groundwork list` shows
+        /// both
+        #[arg(value_name = "ENTITY")]
+        id_or_name: String,
     },
     /// Fly around a scene in a window, until you close it
     #[command(after_help = WINDOW_CONTROLS)]
@@ -83,6 +141,47 @@ pub enum Command {
     },
 }
 
+#[derive(Debug, PartialEq, Args)]
+pub struct AddOptions {
+    /// Where to put the centre of its base, such as -3,0,1
+    #[arg(
+        long,
+        value_name = "X,Y,Z",
+        value_parser = parse_three_numbers,
+        allow_hyphen_values = true
+    )]
+    pub position: DVec3,
+    #[arg(
+        long,
+        value_name = "TILT,TURN,ROLL",
+        value_parser = parse_three_numbers,
+        allow_hyphen_values = true,
+        help = ROTATION_HELP
+    )]
+    pub rotation: Option<DVec3>,
+    /// Its size before it's rotated. Width is along X, height along Y and depth along Z
+    #[arg(
+        long,
+        value_name = "WIDTH,HEIGHT,DEPTH",
+        value_parser = parse_shape_size,
+        allow_hyphen_values = true,
+        default_value = "1,1,1"
+    )]
+    pub size: DVec3,
+    /// Its color, in quotes. The default is light grey
+    #[arg(
+        long,
+        value_name = "#RRGGBB",
+        value_parser = world::parse_srgb_color,
+        default_value = "#cccccc"
+    )]
+    pub color: [u8; 3],
+    /// Its name. Other entities may share it [default: the shape, with a number if that name is
+    /// taken, such as `box 2`]
+    #[arg(long)]
+    pub name: Option<String>,
+}
+
 #[derive(Debug, Default, PartialEq, Args)]
 #[group(required = true, multiple = true)]
 pub struct ChangeOptions {
@@ -103,15 +202,12 @@ pub struct ChangeOptions {
         allow_hyphen_values = true
     )]
     pub offset: Option<DVec3>,
-    /// Which way it faces, in degrees, such as 0,90,0 for east. Replaces the rotation it has.
-    /// Unrotated, its front faces south. TURN moves the front to the east, then TILT moves it
-    /// down, then ROLL leans the top to the west. TILT and ROLL go by the entity's own sides, which
-    /// TURN has already moved
     #[arg(
         long,
         value_name = "TILT,TURN,ROLL",
         value_parser = parse_three_numbers,
-        allow_hyphen_values = true
+        allow_hyphen_values = true,
+        help = ROTATION_HELP
     )]
     pub rotation: Option<DVec3>,
     /// A shape's new size before it's rotated, such as 2,1,0.5. Width is along X, height along Y
@@ -187,6 +283,15 @@ pub struct PictureArguments {
     pub size: (u32, u32),
 }
 
+fn shape_parser() -> impl TypedValueParser<Value = Shape> {
+    PossibleValuesParser::new(Shape::ALL.map(Shape::name)).try_map(|name| {
+        Shape::ALL
+            .into_iter()
+            .find(|shape| shape.name() == name)
+            .ok_or("there's no such shape")
+    })
+}
+
 fn parse_png_path(path: &str) -> Result<PathBuf, &'static str> {
     if path.ends_with(".png") {
         Ok(path.into())
@@ -237,6 +342,63 @@ mod tests {
             parse(&["list", "a.json"]),
             Some(Command::List {
                 scene_file: "a.json".into()
+            })
+        );
+    }
+
+    #[test]
+    fn understands_add() {
+        for (options, expected) in [
+            (
+                &["--position", "-3,0,1.5"][..],
+                AddOptions {
+                    position: DVec3::new(-3.0, 0.0, 1.5),
+                    rotation: None,
+                    size: DVec3::ONE,
+                    color: [0xcc, 0xcc, 0xcc],
+                    name: None,
+                },
+            ),
+            (
+                &[
+                    "--position",
+                    "1,2,3",
+                    "--rotation",
+                    "-20,45,0",
+                    "--size",
+                    "2,1,0.5",
+                    "--color",
+                    "#5A8f4e",
+                    "--name",
+                    "blue crate",
+                ],
+                AddOptions {
+                    position: DVec3::new(1.0, 2.0, 3.0),
+                    rotation: Some(DVec3::new(-20.0, 45.0, 0.0)),
+                    size: DVec3::new(2.0, 1.0, 0.5),
+                    color: [0x5a, 0x8f, 0x4e],
+                    name: Some("blue crate".into()),
+                },
+            ),
+        ] {
+            assert_eq!(
+                parse(&[&["add", "a.json", "box"], options].concat()),
+                Some(Command::Add {
+                    scene_file: "a.json".into(),
+                    shape: Shape::Box,
+                    options: expected,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn understands_remove() {
+        assert_eq!(
+            parse(&["remove", "a.json", "red crate"]),
+            Some(Command::Remove {
+                scene_file: "a.json".into(),
+                id_or_name: "red crate".into(),
             })
         );
     }

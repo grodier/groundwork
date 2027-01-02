@@ -48,10 +48,10 @@ pub struct SavedScene<'a> {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavedEntity<'a> {
-    id: &'a str,
+    pub id: &'a str,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    shape: Option<SavedShape>,
+    pub shape: Option<Shape>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub position: [f64; 3],
@@ -63,10 +63,20 @@ pub struct SavedEntity<'a> {
     pub color: Option<SavedColor>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum SavedShape {
+pub enum Shape {
     Box,
+}
+
+impl Shape {
+    pub const ALL: [Self; 1] = [Self::Box];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Box => "box",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -220,7 +230,7 @@ impl Formatter for LineFormatter {
 
 fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
     match (&entity.shape, entity.size, &entity.color, &entity.model) {
-        (Some(SavedShape::Box), Some(size), Some(_), None)
+        (Some(Shape::Box), Some(size), Some(_), None)
             if size.iter().any(|&length| length <= 0.0) =>
         {
             Err(format!(
@@ -229,7 +239,7 @@ fn appearance(entity: &SavedEntity, json: &str) -> Result<Appearance, String> {
                 line_number_of(entity.id, json)
             ))
         }
-        (Some(SavedShape::Box), Some(size), Some(color), None) => Ok(Appearance::Box {
+        (Some(Shape::Box), Some(size), Some(color), None) => Ok(Appearance::Box {
             size: DVec3::from(size),
             srgb_color: color.0,
         }),
@@ -259,7 +269,7 @@ fn is_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
-fn fresh_id() -> Result<String, getrandom::Error> {
+pub fn fresh_id() -> Result<String, getrandom::Error> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)?;
     Ok(bytes

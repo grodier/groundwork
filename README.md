@@ -22,7 +22,14 @@ cp crates/groundwork/tests/boxes.json boxes.json
 cargo run --release -p groundwork -- change boxes.json crate --by 0,5,0 --color '#3f6fb5'
 ```
 
-`list` shows every entity's name and ID. `change --help` has the other options.
+`add` puts a new one in, and `remove` takes one out:
+
+```sh
+cargo run --release -p groundwork -- add boxes.json box --position 3,0,-2 --name 'grey box'
+cargo run --release -p groundwork -- remove boxes.json 'grey box'
+```
+
+`list` shows every entity's name and ID. Each command's `--help` has its other options.
 
 To make drawing harder, give `open` or `bench` `--add-shapes 10000`. It adds that many boxes a metre wide, each bobbing and turning by itself. All of them are in view from the scene's first viewpoint, whichever one you start at, if the picture is 4:3 or wider.
 

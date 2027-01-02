@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io,
     os::unix::process::ExitStatusExt,
@@ -26,7 +27,7 @@ const SCENE: &str = r##"{
 
 fn save_in_new_folder(test: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("change")
+        .join("edit_commands")
         .join(test);
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
@@ -35,10 +36,18 @@ fn save_in_new_folder(test: &str) -> PathBuf {
 }
 
 fn change(folder: &Path, arguments: &[&str]) -> Output {
+    edit(folder, &[&["change", "scene.json"], arguments].concat())
+}
+
+fn edit(folder: &Path, arguments: &[&str]) -> Output {
+    edit_printing_to(folder, arguments, Stdio::piped())
+}
+
+fn edit_printing_to(folder: &Path, arguments: &[&str], stdout: impl Into<Stdio>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_groundwork"))
-        .args(["change", "scene.json"])
         .args(arguments)
         .current_dir(folder)
+        .stdout(stdout)
         .output()
         .unwrap()
 }
@@ -82,38 +91,166 @@ fn makes_every_change_it_is_given_and_prints_the_entity() {
     );
 }
 
-fn change_printing_to(folder: &Path, stdout: impl Into<Stdio>) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_groundwork"))
-        .args(["change", "scene.json", "red crate", "--by", "0,5,0"])
-        .current_dir(folder)
-        .stdout(stdout)
-        .output()
+#[test]
+fn adds_what_it_is_given_and_prints_the_entity() {
+    let folder = save_in_new_folder("add");
+    let output = edit(
+        &folder,
+        &[
+            "add",
+            "scene.json",
+            "box",
+            "--position",
+            "-3,0,1",
+            "--rotation",
+            "0,90,0",
+            "--size",
+            "3,1,2",
+            "--color",
+            "#0000ff",
+            "--name",
+            "blue box",
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let entity = read_scene(&folder.join("scene.json"))
         .unwrap()
+        .entities
+        .pop()
+        .unwrap();
+    assert_eq!(entity.name, "blue box");
+    assert_eq!(entity.position, DVec3::new(-3.0, 0.0, 1.0));
+    let front = entity.rotation * DVec3::Z;
+    assert!(front.abs_diff_eq(DVec3::X, 1e-12), "{front}");
+    assert_eq!(
+        entity.appearance,
+        world::Appearance::Box {
+            size: DVec3::new(3.0, 1.0, 2.0),
+            srgb_color: [0, 0, 255],
+        }
+    );
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert!(printed.contains(&entity.id), "{printed}");
 }
 
 #[test]
-fn a_change_succeeds_when_its_reader_closes_early() {
-    let folder = save_in_new_folder("closed_early");
-    let (reader, writer) = io::pipe().unwrap();
-    drop(reader);
-    let output = change_printing_to(&folder, writer);
-    assert!(output.status.success(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{output:?}");
-    let scene = read_scene(&folder.join("scene.json")).unwrap();
-    assert_eq!(scene.entities[0].position.y, 5.0);
+fn removes_an_entity_by_name_or_id_and_prints_it() {
+    for (id_or_name, id) in [
+        ("red crate", "c8n3v6r1d9j4h7ps"),
+        ("f2y7b5k9w3m8t1xq", "f2y7b5k9w3m8t1xq"),
+    ] {
+        let folder = save_in_new_folder("remove");
+        let output = edit(&folder, &["remove", "scene.json", id_or_name]);
+        assert!(output.status.success(), "{output:?}");
+        let printed = String::from_utf8(output.stdout).unwrap();
+        assert!(printed.contains(id), "{printed}");
+        let entities = read_scene(&folder.join("scene.json")).unwrap().entities;
+        assert_eq!(entities.len(), 3);
+        assert!(entities.iter().all(|entity| entity.id != id));
+    }
+}
+
+const ONE_OF_EACH_EDIT: [&[&str]; 3] = [
+    &["add", "scene.json", "box", "--position", "0,0,0"],
+    &["change", "scene.json", "red crate", "--by", "0,5,0"],
+    &["remove", "scene.json", "red crate"],
+];
+
+#[test]
+fn an_edit_succeeds_when_its_reader_closes_early() {
+    for arguments in ONE_OF_EACH_EDIT {
+        let folder = save_in_new_folder("closed_early");
+        let before = read_scene(&folder.join("scene.json")).unwrap();
+        let (reader, writer) = io::pipe().unwrap();
+        drop(reader);
+        let output = edit_printing_to(&folder, arguments, writer);
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        assert_ne!(read_scene(&folder.join("scene.json")).unwrap(), before);
+    }
 }
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_change_it_cannot_print_says_it_was_saved() {
-    let folder = save_in_new_folder("cannot_print");
-    let full_disk = File::create("/dev/full").unwrap();
-    let output = change_printing_to(&folder, full_disk);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    let text = String::from_utf8(output.stderr).unwrap();
-    assert!(text.contains("saved"), "{text}");
-    let scene = read_scene(&folder.join("scene.json")).unwrap();
-    assert_eq!(scene.entities[0].position.y, 5.0);
+fn an_edit_it_cannot_print_says_it_was_saved() {
+    for arguments in ONE_OF_EACH_EDIT {
+        let folder = save_in_new_folder("cannot_print");
+        let before = read_scene(&folder.join("scene.json")).unwrap();
+        let full_disk = File::create("/dev/full").unwrap();
+        let output = edit_printing_to(&folder, arguments, full_disk);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains("saved"), "{text}");
+        assert_ne!(read_scene(&folder.join("scene.json")).unwrap(), before);
+    }
+}
+
+#[test]
+fn many_adds_at_once_all_last_with_their_own_ids_and_names() {
+    const ADDS: usize = 100;
+    let folder = save_in_new_folder("adds_at_once");
+    let scene_file = folder.join("scene.json");
+    let before = read_scene(&scene_file).unwrap().entities;
+
+    let locked_folder = File::open(&folder).unwrap();
+    locked_folder.lock().unwrap();
+    let commands: Vec<_> = (0..ADDS)
+        .map(|x| {
+            Command::new(env!("CARGO_BIN_EXE_groundwork"))
+                .arg("add")
+                .arg(&scene_file)
+                .args(["box", "--position", &format!("{x},0,0")])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    drop(locked_folder);
+    let outputs: Vec<_> = commands
+        .into_iter()
+        .map(|command| command.wait_with_output().unwrap())
+        .collect();
+
+    let entities = read_scene(&scene_file).unwrap().entities;
+    assert_eq!(entities[..before.len()], before);
+    let added = &entities[before.len()..];
+    assert_eq!(added.len(), ADDS);
+    let ids: HashSet<_> = entities.iter().map(|entity| &entity.id).collect();
+    assert_eq!(ids.len(), entities.len());
+    let names: HashSet<_> = added.iter().map(|entity| entity.name.clone()).collect();
+    let expected_names = (2..=ADDS).map(|number| format!("box {number}"));
+    assert_eq!(names, expected_names.chain(["box".into()]).collect());
+    for (x, output) in (0_u32..).zip(outputs) {
+        assert!(output.status.success(), "{output:?}");
+        let entity = added
+            .iter()
+            .find(|entity| entity.position.x == f64::from(x))
+            .unwrap();
+        let printed = String::from_utf8(output.stdout).unwrap();
+        assert!(printed.contains(&entity.id), "{printed}");
+    }
+    assert_only_the_scene_is_in(&folder);
+}
+
+#[test]
+fn an_entity_it_cannot_remove_is_an_error() {
+    for (id_or_name, parts) in [
+        ("twin", &["f2y7b5k9w3m8t1xq", "z6h1p8s4n7c2v5gr"][..]),
+        ("crate", &["scene.json", "crate"]),
+    ] {
+        let folder = save_in_new_folder("cannot_remove");
+        let output = edit(&folder, &["remove", "scene.json", id_or_name]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty());
+        let text = String::from_utf8(output.stderr).unwrap();
+        for part in parts {
+            assert!(text.contains(part), "{text}");
+        }
+        assert_eq!(
+            fs::read_to_string(folder.join("scene.json")).unwrap(),
+            SCENE
+        );
+    }
 }
 
 #[test]

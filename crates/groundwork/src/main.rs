@@ -11,10 +11,12 @@ use std::{
 
 use clap::{CommandFactory, Parser};
 
-use arguments::{Arguments, ChangeOptions, Command, PictureArguments, ViewOptions};
+use arguments::{AddOptions, Arguments, ChangeOptions, Command, PictureArguments, ViewOptions};
 use render::Camera;
 use tools::StressTestShapes;
-use world::{Appearance, EditError, Entity, EntityChange, NewPosition, Scene, Viewpoint};
+use world::{
+    Appearance, EditError, Entity, EntityChange, NewEntity, NewPosition, Scene, Shape, Viewpoint,
+};
 
 fn main() -> ExitCode {
     match run(Arguments::parse()) {
@@ -30,11 +32,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     match arguments.command {
         None => Ok(Arguments::command().print_help()?),
         Some(Command::List { scene_file }) => list(&scene_file),
+        Some(Command::Add {
+            scene_file,
+            shape,
+            options,
+        }) => add(&scene_file, shape, options),
         Some(Command::Change {
             scene_file,
             id_or_name,
             options,
         }) => change(&scene_file, &id_or_name, options),
+        Some(Command::Remove {
+            scene_file,
+            id_or_name,
+        }) => remove(&scene_file, &id_or_name),
         Some(Command::Open { scene_file, view }) => open(&scene_file, &view),
         Some(Command::Picture(arguments)) => picture(&arguments),
         Some(Command::Bench {
@@ -81,9 +92,28 @@ fn table(entities: &[Entity]) -> String {
 
 fn shape_or_model(entity: &Entity) -> &str {
     match &entity.appearance {
-        Appearance::Box { .. } => "box",
+        Appearance::Box { .. } => Shape::Box.name(),
         Appearance::Model { path } => path,
     }
+}
+
+fn add(scene_file: &Path, shape: Shape, options: AddOptions) -> Result<(), Box<dyn Error>> {
+    let new = NewEntity {
+        name: options.name,
+        shape,
+        position: options.position,
+        rotation_degrees: options.rotation,
+        size: options.size,
+        srgb_color: options.color,
+    };
+    let entity = world::add_entity(scene_file, &new).map_err(|error| explain(error, scene_file))?;
+    print_saved_edit("Added", entity)
+}
+
+fn remove(scene_file: &Path, id_or_name: &str) -> Result<(), Box<dyn Error>> {
+    let entity =
+        world::remove_entity(scene_file, id_or_name).map_err(|error| explain(error, scene_file))?;
+    print_saved_edit("Removed", entity)
 }
 
 fn change(
@@ -102,21 +132,26 @@ fn change(
         name: options.name,
     };
     let entity = world::change_entity(scene_file, id_or_name, &change)
-        .map_err(|error| explain(error, scene_file, id_or_name))?;
-    print_unless_closed(&format!("Changed {}", table(&[entity]))).map_err(|error| {
+        .map_err(|error| explain(error, scene_file))?;
+    print_saved_edit("Changed", entity)
+}
+
+fn print_saved_edit(verb: &str, entity: Entity) -> Result<(), Box<dyn Error>> {
+    print_unless_closed(&format!("{verb} {}", table(&[entity]))).map_err(|error| {
         format!("The change was saved, so don't repeat it. Couldn't print it: {error}").into()
     })
 }
 
-fn explain(error: EditError, scene_file: &Path, id_or_name: &str) -> String {
+fn explain(error: EditError, scene_file: &Path) -> String {
     match error {
-        EditError::NoSuchEntity => format!(
+        EditError::NoSuchEntity { id_or_name } => format!(
             "{} has no entity `{id_or_name}`. `groundwork list` shows them all",
             scene_file.display()
         ),
         EditError::SharedName(entities) => format!(
-            "{} entities are called `{id_or_name}`. Use an ID:\n{}",
+            "{} entities are called `{}`. Use an ID:\n{}",
             entities.len(),
+            entities[0].name,
             table(&entities).trim_end()
         ),
         EditError::ModelHasNoSizeOrColor { name } => {
