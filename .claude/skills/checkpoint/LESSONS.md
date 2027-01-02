@@ -15,9 +15,9 @@ For each merged slice, give a fresh subagent the diff and the code around it, bu
 >
 > Don't answer the questions, and don't leave one out because it seems basic. Mark the ones where a better name would remove the question, and suggest the name.
 
-Have one more subagent sort all the lists together and write both sections to a file. Then save them at once:
+Have one more subagent sort all the lists together, by these rules, and write both sections to a file. Then add both to the checkpoint in one save:
 
-- **A better name removes the question:** add the old name, the new one and the file to `## Names to fix` on the checkpoint. Skip a name that a library or the brief chose.
+- **A better name removes the question:** add the old name, the new one and the file to `## Names to fix`. Skip a name that a library or the brief chose.
 - **A page in `learn/` or the glossary already answers it:** leave it out.
 - **The rest** are possible lessons. Group the questions that share an answer under one broader question. Add at most eight groups for each slice to `## Possible lessons`, one line each: the question and the slices it came from. Choose the ones that most other questions depend on.
 

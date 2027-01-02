@@ -7,8 +7,8 @@ Keep this session small, here and in [LESSONS.md](LESSONS.md) and [REVIEW.md](RE
 - **Reports go to files.** Tell every subagent to write its full report to a file you name outside the repo, and to reply in under 100 words: the verdict, how many fixes, where the file is, and anything only you or the user can decide. Builders read the reviewers' files themselves.
 - **Don't reread diffs.** Look at the list of changed files, and at the lines a finding needs you to judge.
 - **Long output goes to a file.** Show only its summary or the lines that failed.
-- **Stay quiet.** Section 6 says what to tell the user. Where you can't avoid another reply, such as after a notification, make it one short line.
-- **Keep count.** In a file, count your messages to the user and the times this session is summarised.
+- **Speak only when needed.** Section 6 says what to tell the user. Where you can't avoid another reply, such as after a notification, make it one short line.
+- **Two counts go in a file outside the repo:** your messages to the user and the times this session is summarised.
 
 The user typing `/checkpoint` is their permission to push `claude/slice-<number>` branches, `claude/repair-<number of the PR that broke it>` for section 5, or `claude/checkpoint-<number>-fixes` and `claude/checkpoint-<number>-lessons` for section 6, open their PRs and merge them by the rules below.
 
@@ -65,7 +65,7 @@ Merge one PR at a time, in this order. If a PR's code changes along the way, tel
    - the checkpoint is open and has no `merging-paused` label
    - the slice is `tier:auto`, or the user said to merge it
    - the description has no "Waiting for your answer:" line, and no comment of theirs is unanswered
-   - the brief hasn't changed since the review, or a fresh reviewer has found that the diff still matches it
+   - you know the brief hasn't changed since the review, or a fresh reviewer has found that the diff still matches it
    - every acceptance check has evidence or says "Try at #<checkpoint>"
 
    If the label is on or the checkpoint is closed, stop merging and leave the PR as it is. If the diff, the evidence or a reply falls short, put it right. If you can't, or anything else fails, the slice waits for the user, and only their answer changes its tier or removes its line.
