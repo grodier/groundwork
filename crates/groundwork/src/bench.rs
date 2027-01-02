@@ -9,7 +9,7 @@ use world::Entity;
 
 const WARM_UP_FRAMES: usize = 10;
 const TIMED_FRAMES: usize = 300;
-const BETWEEN_FRAMES: Duration = Duration::from_millis(16);
+const FIXED_TIME_STEP: Duration = Duration::from_millis(16);
 
 pub struct TimedFrame {
     processor: Duration,
@@ -28,9 +28,7 @@ pub fn draw_frames(
     let driver = renderer.driver().to_owned();
     let time_frame = |frame_number| -> Result<TimedFrame, Box<dyn Error>> {
         let start = Instant::now();
-        // The shapes move by the same amount however long a frame takes, so that every run draws
-        // the same frames.
-        added_shapes.move_to(BETWEEN_FRAMES * frame_number, entities);
+        added_shapes.move_to(FIXED_TIME_STEP * frame_number, entities);
         let PictureDrawTimes {
             waited,
             graphics,
