@@ -104,9 +104,9 @@ fn time_between(
     valid_bits: u32,
     nanoseconds_per_tick: f32,
 ) -> Option<Duration> {
-    let unused_bits = u64::BITS - valid_bits;
-    let ticks = (end.wrapping_sub(start) << unused_bits).cast_signed() >> unused_bits;
-    let went_back = ticks < 0;
+    let clock_length = 1_i128 << valid_bits;
+    let ticks = (i128::from(end) - i128::from(start)).rem_euclid(clock_length);
+    let went_back = ticks >= clock_length / 2;
     if start == 0 || end == 0 || went_back {
         return None;
     }

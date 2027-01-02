@@ -466,7 +466,7 @@ impl Drop for Image {
     }
 }
 
-/// why: Vulkan won't stop you reading or writing this while the graphics chip uses it, so wait.
+/// why: nothing stops you reading or writing this while the graphics chip still uses it.
 pub struct Buffer {
     gpu: Rc<Gpu>,
     pub handle: vk::Buffer,

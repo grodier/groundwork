@@ -62,7 +62,6 @@ impl TextRenderer {
         Ok(())
     }
 
-    /// why: call this at most once a frame, as `cmd_draw` moves on to the next frame's memory.
     pub fn draw(
         &mut self,
         commands: vk::CommandBuffer,
