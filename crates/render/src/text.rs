@@ -52,8 +52,6 @@ impl TextRenderer {
         self.pixels_per_point = pixels_per_point;
     }
 
-    /// Call this before recording a frame. Replaces the last font image once every earlier frame has
-    /// finished with it.
     pub fn upload_font_image(&mut self, image: ColorImage) -> Result<()> {
         self.renderer.set_texture(
             self.gpu.queue,
@@ -64,8 +62,7 @@ impl TextRenderer {
         Ok(())
     }
 
-    /// Draws on top of a colour image in `ATTACHMENT_OPTIMAL`, and leaves it there. Call this once
-    /// for each frame sent to the graphics chip, as every call moves on to the next frame's memory.
+    /// why: call this at most once a frame, as `cmd_draw` moves on to the next frame's memory.
     pub fn draw(
         &mut self,
         commands: vk::CommandBuffer,

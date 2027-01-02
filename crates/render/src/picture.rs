@@ -150,7 +150,6 @@ impl PictureRenderer {
             device.end_command_buffer(commands)?;
             device.reset_fences(&[self.finished_fence])?;
 
-            // The graphics chip can start before the call that hands the frame over returns.
             let before_submit = Instant::now();
             device.queue_submit2(
                 self.gpu.queue,
