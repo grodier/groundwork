@@ -62,11 +62,11 @@ pub struct PictureDrawTimes {
 impl PictureRenderer {
     pub fn new(width: u32, height: u32) -> Result<Self> {
         let messages = ValidationMessages::default();
-        let renderer = Self::start(&messages, vk::Extent2D { width, height });
+        let renderer = Self::create(&messages, vk::Extent2D { width, height });
         messages.check(renderer)
     }
 
-    fn start(messages: &ValidationMessages, extent: vk::Extent2D) -> Result<Self> {
+    fn create(messages: &ValidationMessages, extent: vk::Extent2D) -> Result<Self> {
         let gpu = Gpu::new(Vulkan::new(messages, &[])?, None)?;
         let vk::Extent2D { width, height } = extent;
         let allowed_sides = 1..=gpu.limits().max_image_dimension2_d;

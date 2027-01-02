@@ -76,11 +76,11 @@ impl WindowRenderer {
         create_surface: impl FnOnce(u64) -> Result<u64>,
     ) -> Result<Self> {
         let messages = ValidationMessages::default();
-        let renderer = Self::start(&messages, instance_extensions, create_surface);
+        let renderer = Self::create(&messages, instance_extensions, create_surface);
         messages.check(renderer)
     }
 
-    fn start(
+    fn create(
         messages: &ValidationMessages,
         instance_extensions: Vec<String>,
         create_surface: impl FnOnce(u64) -> Result<u64>,
@@ -199,11 +199,11 @@ impl WindowRenderer {
                 device.wait_for_fences(&[slot.finished_fence], true, u64::MAX)
             })?;
 
-            const A_TENTH_OF_A_SECOND: u64 = 100_000_000;
+            const LONGEST_IMAGE_WAIT_NANOSECONDS: u64 = 100_000_000;
             let next_image = count_wait(&mut waited, || {
                 swapchain.loader.acquire_next_image(
                     swapchain.handle,
-                    A_TENTH_OF_A_SECOND,
+                    LONGEST_IMAGE_WAIT_NANOSECONDS,
                     slot.image_free_semaphore,
                     vk::Fence::null(),
                 )

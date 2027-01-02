@@ -456,8 +456,8 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
 }
 
 #[test]
-fn added_shapes_keep_moving() {
-    let desktop = Desktop::start("added_shapes");
+fn stress_test_shapes_keep_moving() {
+    let desktop = Desktop::start("stress_test_shapes");
     let app = desktop
         .command(env!("CARGO_BIN_EXE_groundwork"))
         .args(["open", BOXES, "--add-shapes", "100"])
