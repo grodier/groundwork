@@ -21,7 +21,7 @@ If this one is closed, follow section 4 of [FEEDBACK.md](FEEDBACK.md) and nothin
 
 If another open checkpoint has an approved brief, and this one doesn't, don't start this one, even if they ask. Link to that one, and ask the user to finish and close it first.
 
-If this one has `## Ready to try`, read your comments that quote the user's feedback, and add a row for any point in them that has none. Ask again any open question they haven't answered since. Then follow [FEEDBACK.md](FEEDBACK.md) from section 2 for every row without a result, and for any feedback the user has given, here or in a comment, that no comment of yours quotes. If there's nothing to follow up yet, show the list and wait for their answer.
+If this one has `## Ready to try`, read your comments that quote the user's feedback, and add a row for any point in them that has none. Ask again any open question they haven't answered since. Then follow [FEEDBACK.md](FEEDBACK.md) from section 2 for every row without a result, and for any feedback the user has given, here or in a comment, that no comment of yours quotes. If there's none of either, every slice is closed and merging isn't paused, show the checklist and wait for their answer here.
 
 If the first line under `## Brief` starts with "Approved on", don't ask again. Go to step 6.
 
