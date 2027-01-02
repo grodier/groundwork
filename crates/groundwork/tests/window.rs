@@ -16,9 +16,19 @@ use render::{Camera, draw_picture};
 const BOXES: &str = "tests/boxes.json";
 const SKY: [u8; 3] = [135, 206, 235];
 const WHITE: [u8; 3] = [255, 255, 255];
-/// Wide enough for times up to 999.9 ms.
-const FRAME_TIMES_COLUMNS: Range<usize> = 8..305;
-const FRAME_TIMES_ROWS: Range<usize> = 8..50;
+const DEBUG_BOX_COLUMNS: Range<usize> = 8..353;
+const DEBUG_BOX_ROWS: Range<usize> = 8..125;
+const GRAPHICS_LINE: Range<usize> = 59..74;
+const POSITION_LINE: Range<usize> = 89..104;
+const FACING_LINE: Range<usize> = 104..119;
+const TEXT_LINES: [Range<usize>; 6] = [
+    14..29,
+    29..44,
+    44..59,
+    GRAPHICS_LINE,
+    POSITION_LINE,
+    FACING_LINE,
+];
 
 struct Desktop {
     display: String,
@@ -170,7 +180,7 @@ impl Screen {
         self.pixels.len() / self.width
     }
 
-    fn view_without_frame_times(
+    fn view_without_debug_box(
         &self,
         (left, top): (usize, usize),
         width: usize,
@@ -178,8 +188,8 @@ impl Screen {
     ) -> impl Iterator<Item = [u8; 3]> {
         (0..height).flat_map(move |y| {
             let row = &self.pixels[(top + y) * self.width + left..][..width];
-            let panel = if FRAME_TIMES_ROWS.contains(&y) {
-                FRAME_TIMES_COLUMNS
+            let panel = if DEBUG_BOX_ROWS.contains(&y) {
+                DEBUG_BOX_COLUMNS
             } else {
                 0..0
             };
@@ -193,18 +203,31 @@ impl Screen {
         let columns = 0..=self.width.checked_sub(width)?;
         rows.flat_map(|top| columns.clone().map(move |left| (left, top)))
             .find(|&corner| {
-                self.view_without_frame_times(corner, width, height)
-                    .eq(picture.view_without_frame_times((0, 0), width, height))
+                self.view_without_debug_box(corner, width, height)
+                    .eq(picture.view_without_debug_box((0, 0), width, height))
             })
     }
 
-    fn has_frame_times(&self, (left, top): (usize, usize)) -> bool {
-        let row = |y| &self.pixels[(top + y) * self.width + left..][FRAME_TIMES_COLUMNS];
-        let mut lines = [14..29, 29..44].into_iter();
+    fn has_debug_text(&self, (left, top): (usize, usize)) -> bool {
+        let row = |y| &self.pixels[(top + y) * self.width + left..][DEBUG_BOX_COLUMNS];
+        let mut lines = TEXT_LINES.into_iter();
         let beside_text = row(20)[0];
         let is_darkened_sky = |(part, sky): (u8, u8)| part > 0 && part < sky / 2;
         beside_text.into_iter().zip(SKY).all(is_darkened_sky)
             && lines.all(|mut line| line.any(|y| row(y).contains(&WHITE)))
+    }
+
+    fn letters_without_background(
+        &self,
+        (left, top): (usize, usize),
+        line: Range<usize>,
+    ) -> Vec<[u8; 3]> {
+        let rows = self.pixels.chunks_exact(self.width).skip(top);
+        rows.take(line.end)
+            .skip(line.start)
+            .flat_map(|row| &row[left..][DEBUG_BOX_COLUMNS])
+            .map(|&pixel| if pixel == WHITE { WHITE } else { [0; 3] })
+            .collect()
     }
 }
 
@@ -233,26 +256,28 @@ fn a_window_shows_the_same_as_a_picture_until_it_is_closed() {
     let front = Camera::looking_at(dvec3(3.0, 4.0, 11.0), dvec3(0.0, 1.0, 0.0)).unwrap();
     let wait_for_window = |width, height| {
         let corner = desktop.wait_for_picture(&front, width, height);
-        desktop.wait_until("the frame times", |screen| screen.has_frame_times(corner));
+        desktop.wait_until("the debug text", |screen| screen.has_debug_text(corner));
         corner
     };
     let (left, top) = wait_for_window(1280, 720);
-    // Going from "n/a" to the first number is one change. Look only at the latest time: the rest of
-    // the line changes with the panel's width, even while the time is "n/a".
-    desktop.wait_for_changes(2, |screen| {
-        let rows = screen.pixels.chunks_exact(screen.width).skip(top);
-        let graphics_line = rows.take(44).skip(29);
-        graphics_line
-            .flat_map(|row| &row[left + 90..left + 155])
-            .copied()
-            .collect()
+    const MORE_CHANGES_THAN_THE_FIRST_TIME: usize = 2;
+    desktop.wait_for_changes(MORE_CHANGES_THAN_THE_FIRST_TIME, |screen| {
+        screen.letters_without_background((left, top), GRAPHICS_LINE)
     });
-    for (width, height) in [(640, 480), (1601, 901), (320, 180), (800, 600)] {
+    let resize = |width: u32, height: u32| {
         desktop.xdotool(&format!(
             "search --name ^Groundwork$ windowsize {width} {height}"
         ));
+    };
+    for (width, height) in [(640, 480), (1601, 901)] {
+        resize(width, height);
         wait_for_window(width, height);
     }
+    resize(100, 100);
+    let (smallest_width, smallest_height) = (384, 216);
+    wait_for_window(smallest_width, smallest_height);
+    resize(800, 600);
+    wait_for_window(800, 600);
     desktop.xdotool("search --name ^Groundwork$ windowminimize");
     desktop.wait_until("an empty desktop", |screen| !screen.pixels.contains(&SKY));
     desktop.xdotool("search --name ^Groundwork$ windowactivate");
@@ -277,27 +302,46 @@ fn the_mouse_and_keys_fly_you_around() {
     // to where looking stops.
     let start = desktop.screen();
     let start: Vec<_> = start
-        .view_without_frame_times((left, top), 1280, 720)
+        .view_without_debug_box((left, top), 1280, 720)
         .collect();
     desktop.wait_until("the view turn", |screen| {
         desktop.xdotool("mousemove_relative -- 0 -100");
         !screen
-            .view_without_frame_times((left, top), 1280, 720)
+            .view_without_debug_box((left, top), 1280, 720)
             .eq(start.iter().copied())
     });
     desktop.xdotool("mousemove_relative 0 2000");
     desktop.wait_for_picture(&straight_down, 1280, 720);
+
+    let shown_place = || {
+        [POSITION_LINE, FACING_LINE].map(|line| {
+            desktop.wait_until_still(|screen| {
+                screen.letters_without_background((left, top), line.clone())
+            })
+        })
+    };
+    let [position_text_at_start, facing_text_at_start] = shown_place();
 
     let look_from_here = |direction| Camera::looking_at(position, position + direction).unwrap();
     desktop.xdotool("mousemove_relative 900 0");
     desktop.xdotool("mousemove_relative -- 0 -300");
     let camera = look_from_here(dvec3(1.0, -f64::sqrt(3.0), 0.0));
     desktop.wait_for_picture(&camera, 1280, 720);
+    let [position_text_after_turning, facing_text_after_turning] = shown_place();
+    assert!(
+        position_text_after_turning == position_text_at_start,
+        "turning changed the position"
+    );
+    assert!(
+        facing_text_after_turning != facing_text_at_start,
+        "turning left the facing as it was"
+    );
 
     desktop.xdotool("mousemove_relative -- -900 -3000");
     desktop.xdotool("mousemove_relative 0 1200");
     let camera = look_from_here(dvec3(0.0, -1.0, -f64::sqrt(3.0)));
     desktop.wait_for_picture(&camera, 1280, 720);
+    let [position_text_before_flying, facing_text_before_flying] = shown_place();
 
     // The ground reaches 15 metres each way. Flying forward or back leaves the middle of the view on
     // the same spot. Climbing or backing away puts sky in both bottom corners, and flying sideways
@@ -336,6 +380,15 @@ fn the_mouse_and_keys_fly_you_around() {
         "Shift took {:?} to climb 17 metres",
         start.elapsed()
     );
+    let [position_text_after_flying, facing_text_after_flying] = shown_place();
+    assert!(
+        position_text_after_flying != position_text_before_flying,
+        "flying left the position as it was"
+    );
+    assert!(
+        facing_text_after_flying == facing_text_before_flying,
+        "flying changed the facing"
+    );
     desktop.close(app);
 }
 
@@ -353,7 +406,7 @@ fn freeing_the_mouse_keeps_you_still_until_you_click() {
     let (left, top) = desktop.wait_for_picture(&front, 640, 360);
     let view = |screen: &Screen| {
         screen
-            .view_without_frame_times((left, top), 640, 360)
+            .view_without_debug_box((left, top), 640, 360)
             .collect::<Vec<_>>()
     };
     let click = || {
@@ -411,15 +464,14 @@ fn added_shapes_keep_moving() {
         .args(["open", BOXES, "--add-shapes", "100"])
         .spawn()
         .unwrap();
-    // The frame times change too, but they're in the window's left half.
-    let right_half = |screen: &Screen| {
+    let half_without_debug_box = |screen: &Screen| {
         let rows = screen.pixels.chunks_exact(screen.width);
         rows.flat_map(|row| &row[screen.width / 2..])
             .copied()
             .collect::<Vec<_>>()
     };
     const MORE_CHANGES_THAN_OPENING_A_WINDOW: usize = 10;
-    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, right_half);
+    desktop.wait_for_changes(MORE_CHANGES_THAN_OPENING_A_WINDOW, half_without_debug_box);
     desktop.close(app);
 }
 

@@ -16,7 +16,7 @@ use sdl3::{
 };
 
 use render::{Camera, WindowRenderer};
-use tools::{AddedShapes, FrameTimes, TextPanel};
+use tools::{AddedShapes, DebugText, TextPanel};
 use world::Entity;
 
 pub use flying::{Keys, fly, turn};
@@ -41,7 +41,7 @@ pub fn run(
         .resizable()
         .high_pixel_density()
         .build()?;
-    window.set_minimum_size(320, 180)?;
+    window.set_minimum_size(384, 216)?;
     let mut events = sdl.event_pump()?;
 
     let extensions = window.vulkan_instance_extensions()?;
@@ -78,6 +78,10 @@ pub fn main_display_size() -> Option<(u32, u32)> {
     Some((pixels(mode.w), pixels(mode.h)))
 }
 
+pub fn debug_box_text<'a>(debug_text: &'a mut DebugText, now: Instant, camera: &Camera) -> &'a str {
+    debug_text.text(now, camera.position, camera.yaw, camera.pitch)
+}
+
 fn fly_until_closed(
     sdl: &Sdl,
     window: &Window,
@@ -92,7 +96,7 @@ fn fly_until_closed(
     let mut skips_next_motion = false;
     let opened = Instant::now();
     let mut last_frame = opened;
-    let mut frame_times = FrameTimes::default();
+    let mut debug_text = DebugText::default();
     let mut text_panel = TextPanel::default();
     loop {
         // On the Mac, this blocks for as long as you drag the window's edge. That isn't our work, so
@@ -150,7 +154,7 @@ fn fly_until_closed(
             continue;
         }
         added_shapes.move_to(started - opened, entities);
-        let text = frame_times.text(started);
+        let text = debug_box_text(&mut debug_text, started, &camera);
         let pixels_per_point = window.pixel_density();
         if let Some(laid_out) = text_panel.lay_out(text, pixels_per_point) {
             renderer.set_text(
@@ -162,7 +166,7 @@ fn fly_until_closed(
         let (width, height) = window.size_in_pixels();
         if let Some(times) = renderer.draw(entities, &camera, width, height)? {
             let finished = Instant::now();
-            frame_times.add(finished, finished - started - times.waited, times.graphics);
+            debug_text.add_frame(finished, finished - started - times.waited, times.graphics);
         }
     }
 }
