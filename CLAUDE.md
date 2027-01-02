@@ -2,6 +2,8 @@
 
 An original open-world game and the engine built alongside it, written in Rust and drawing with Vulkan. Plans and progress are in the tracker, not here.
 
+Change scenes with `groundwork`, run as `cargo run --release -p groundwork -- …`, and never edit the file. `groundwork --help` lists its commands.
+
 ## Agent skills
 
 - Skills: `/discover`, `/shape`, `/build`, `/review`, `/explain`, `/teach`, `/retro` from grodier/agent-skills (cloud sessions in the Game engine environment install them). `/checkpoint` and `/learn` live in this repo

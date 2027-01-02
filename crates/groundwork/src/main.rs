@@ -11,10 +11,10 @@ use std::{
 
 use clap::{CommandFactory, Parser};
 
-use arguments::{Arguments, Command, PictureArguments, ViewOptions};
+use arguments::{Arguments, ChangeOptions, Command, PictureArguments, ViewOptions};
 use render::Camera;
 use tools::StressTestShapes;
-use world::{Appearance, Entity, Scene, Viewpoint};
+use world::{Appearance, EditError, Entity, EntityChange, NewPosition, Scene, Viewpoint};
 
 fn main() -> ExitCode {
     match run(Arguments::parse()) {
@@ -30,6 +30,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     match arguments.command {
         None => Ok(Arguments::command().print_help()?),
         Some(Command::List { scene_file }) => list(&scene_file),
+        Some(Command::Change {
+            scene_file,
+            id_or_name,
+            options,
+        }) => change(&scene_file, &id_or_name, options),
         Some(Command::Open { scene_file, view }) => open(&scene_file, &view),
         Some(Command::Picture(arguments)) => picture(&arguments),
         Some(Command::Bench {
@@ -42,35 +47,78 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
 
 fn list(scene_file: &Path) -> Result<(), Box<dyn Error>> {
     let entities = world::read_scene(scene_file)?.entities;
+    match io::stdout().write_all(table(&entities).as_bytes()) {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+            Err(format!("Couldn't print the list: {error}").into())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn table(entities: &[Entity]) -> String {
     let mut name_width = 0;
     let mut appearance_width = 0;
-    for entity in &entities {
+    for entity in entities {
         name_width = name_width.max(entity.name.chars().count());
         appearance_width = appearance_width.max(shape_or_model(entity).chars().count());
     }
-    let mut stdout = io::stdout().lock();
-    for entity in &entities {
-        let printed = writeln!(
-            stdout,
-            "{}  {:name_width$}  {:appearance_width$}  {}",
-            entity.id,
-            entity.name,
-            shape_or_model(entity),
-            entity.position
-        );
-        match printed {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::BrokenPipe => break,
-            Err(error) => return Err(format!("Couldn't print the list: {error}").into()),
-        }
-    }
-    Ok(())
+    entities
+        .iter()
+        .map(|entity| {
+            format!(
+                "{}  {:name_width$}  {:appearance_width$}  {}\n",
+                entity.id,
+                entity.name,
+                shape_or_model(entity),
+                entity.position
+            )
+        })
+        .collect()
 }
 
 fn shape_or_model(entity: &Entity) -> &str {
     match &entity.appearance {
         Appearance::Box { .. } => "box",
         Appearance::Model { path } => path,
+    }
+}
+
+fn change(
+    scene_file: &Path,
+    id_or_name: &str,
+    options: ChangeOptions,
+) -> Result<(), Box<dyn Error>> {
+    let change = EntityChange {
+        position: options
+            .position
+            .map(NewPosition::At)
+            .or(options.offset.map(NewPosition::MovedBy)),
+        rotation_degrees: options.rotation,
+        size: options.size,
+        srgb_color: options.color,
+        name: options.name,
+    };
+    let entity = world::change_entity(scene_file, id_or_name, &change)
+        .map_err(|error| explain(error, scene_file, id_or_name))?;
+    print!("Changed {}", table(&[entity]));
+    Ok(())
+}
+
+fn explain(error: EditError, scene_file: &Path, id_or_name: &str) -> String {
+    match error {
+        EditError::NoSuchEntity => format!(
+            "{} has no entity `{id_or_name}`. `groundwork list` shows them all",
+            scene_file.display()
+        ),
+        EditError::SharedName(entities) => format!(
+            "{} entities are called `{id_or_name}`. Use an ID:\n{}",
+            entities.len(),
+            table(&entities).trim_end()
+        ),
+        EditError::ModelHasNoSizeOrColor { name } => {
+            format!("`{name}` is a model, so it has no size or color to change")
+        }
+        EditError::File(problem) => problem,
     }
 }
 
